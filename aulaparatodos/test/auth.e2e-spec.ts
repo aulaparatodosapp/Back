@@ -9,10 +9,10 @@ import {
 } from '@jest/globals';
 import { ValidationPipe } from '@nestjs/common';
 import type { INestApplication } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Test } from '@nestjs/testing';
-import { getDataSourceToken } from '@nestjs/typeorm';
+import { getDataSourceToken, TypeOrmModule } from '@nestjs/typeorm';
 import { LoginTicket, OAuth2Client } from 'google-auth-library';
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -22,15 +22,16 @@ import request from 'supertest';
 import type { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 import * as bcrypt from 'bcrypt';
-import { AppModule } from '../src/app.module';
+import { AuthModule } from '../src/auth/auth.module';
 import { Session } from '../src/auth/session.entity';
-import { User } from '../src/users/user.entity';
+import { User, UserRole } from '../src/users/user.entity';
 
 interface PublicUser {
   id: string;
   name: string;
   lastName: string | null;
   email: string;
+  role: UserRole;
   phoneCountryCode: string | null;
   phone: string | null;
   birthDate: string | null;
@@ -153,7 +154,11 @@ describe('Autenticacion (e2e)', () => {
     await dataSource.synchronize();
 
     const moduleFixture = await Test.createTestingModule({
-      imports: [AppModule],
+      imports: [
+        ConfigModule.forRoot({ isGlobal: true }),
+        TypeOrmModule.forRoot({ type: 'postgres', entities: [User, Session] }),
+        AuthModule,
+      ],
     })
       .overrideProvider(getDataSourceToken())
       .useValue(dataSource)
@@ -286,6 +291,7 @@ describe('Autenticacion (e2e)', () => {
       name: data.name,
       lastName: data.lastName,
       email: data.email,
+      role: UserRole.ALUMNO,
       phoneCountryCode: data.phoneCountryCode,
       phone: data.phone,
       birthDate: data.birthDate,
@@ -529,6 +535,7 @@ describe('Autenticacion (e2e)', () => {
       lastName: 'Prueba Google',
       googleId: sub,
       passwordHash: null,
+      role: UserRole.ALUMNO,
       phoneCountryCode: null,
       phone: null,
       birthDate: null,
@@ -584,6 +591,7 @@ describe('Autenticacion (e2e)', () => {
       id: payload.sub,
       name: 'Usuario',
       email,
+      role: UserRole.ALUMNO,
       ...profile,
     });
     expect(
@@ -612,7 +620,7 @@ describe('Autenticacion (e2e)', () => {
         phoneCountryCode: '+54',
         phone: '1155551234',
         birthDate: '2000-05-20',
-        email: uniqueEmail(),
+        role: UserRole.ADMINISTRADOR,
       },
       {
         lastName: 'Otro apellido',
@@ -668,6 +676,278 @@ describe('Autenticacion (e2e)', () => {
       phone: other.phone,
       birthDate: other.birthDate,
     });
+  });
+
+  it('consulta el perfil autenticado sin exponer credenciales', async () => {
+    const user = await registerAccount();
+    const token = await login(user.email);
+
+    await request(server()).get('/users/me').expect(401);
+
+    const response = await request(server())
+      .get('/users/me')
+      .set('Authorization', 'Bearer ' + token)
+      .expect(200);
+
+    expect(response.body).toEqual(user);
+    expect(response.body).not.toHaveProperty('passwordHash');
+    expect(response.body).not.toHaveProperty('googleId');
+
+    await request(server())
+      .post('/auth/logout')
+      .set('Authorization', 'Bearer ' + token)
+      .expect(204);
+    await request(server())
+      .get('/users/me')
+      .set('Authorization', 'Bearer ' + token)
+      .expect(401);
+  });
+
+  it('actualiza solo los datos personales enviados y conserva el resto', async () => {
+    const user = await registerAccount();
+    const token = await login(user.email);
+
+    const response = await request(server())
+      .patch('/users/me')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ name: 'Nombre actualizado' })
+      .expect(200);
+
+    expect(response.body).toEqual({ ...user, name: 'Nombre actualizado' });
+    expect(
+      await database().getRepository(User).findOneBy({ id: user.id }),
+    ).toMatchObject({ role: UserRole.ALUMNO, googleId: null });
+    await login(user.email);
+  });
+
+  it('normaliza un nuevo correo y permite iniciar sesion con el', async () => {
+    const user = await registerAccount();
+    const token = await login(user.email);
+    const email = uniqueEmail();
+
+    const response = await request(server())
+      .patch('/users/me')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ email: email.toUpperCase() })
+      .expect(200);
+
+    expect(response.body).toEqual({ ...user, email });
+    await login(email);
+    await request(server())
+      .post('/auth/login')
+      .send({ email: user.email, password: TEST_PASSWORD })
+      .expect(401);
+  });
+
+  it('rechaza correos duplicados sin guardar otros cambios del perfil', async () => {
+    const first = await registerAccount();
+    const second = await registerAccount();
+    const token = await login(first.email);
+
+    await request(server())
+      .patch('/users/me')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ email: second.email.toUpperCase(), name: 'No debe guardarse' })
+      .expect(409);
+
+    expect(
+      await database().getRepository(User).findOneBy({ id: first.id }),
+    ).toMatchObject({ email: first.email, name: first.name });
+  });
+
+  it('valida campos opcionales y exige telefono y prefijo juntos', async () => {
+    const user = await registerAccount();
+    const token = await login(user.email);
+
+    for (const invalid of [
+      { name: null },
+      { name: '' },
+      { lastName: null },
+      { email: null },
+      { email: 'correo-invalido' },
+      { birthDate: null },
+      { birthDate: '2000-02-30' },
+      { phoneCountryCode: '+54' },
+      { phone: '1155551234' },
+      { phoneCountryCode: null, phone: null },
+      { phoneCountryCode: '+56', phone: '1155551234' },
+    ]) {
+      await request(server())
+        .patch('/users/me')
+        .set('Authorization', 'Bearer ' + token)
+        .send(invalid)
+        .expect(400);
+    }
+
+    const response = await request(server())
+      .patch('/users/me')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ phoneCountryCode: '+56', phone: '9 6123-4567' })
+      .expect(200);
+
+    expect(response.body).toEqual({
+      ...user,
+      phoneCountryCode: '+56',
+      phone: '961234567',
+    });
+  });
+
+  it('impide cambiar campos de autenticacion o roles desde el perfil', async () => {
+    const user = await registerAccount();
+    const token = await login(user.email);
+
+    for (const invalid of [
+      { id: randomUUID() },
+      { role: UserRole.ADMINISTRADOR },
+      { password: 'OtraClaveDePrueba123!' },
+      { passwordHash: 'hash-inyectado' },
+      { googleId: randomUUID() },
+    ]) {
+      await request(server())
+        .patch('/users/me')
+        .set('Authorization', 'Bearer ' + token)
+        .send(invalid)
+        .expect(400);
+    }
+
+    expect(
+      await database().getRepository(User).findOneBy({ id: user.id }),
+    ).toMatchObject({ role: UserRole.ALUMNO, googleId: null });
+  });
+
+  it('no permite elegir un rol al registrarse', async () => {
+    const data = registrationData();
+
+    await request(server())
+      .post('/auth/register')
+      .send({ ...data, role: UserRole.ADMINISTRADOR })
+      .expect(400);
+
+    expect(
+      await database().getRepository(User).findOneBy({ email: data.email }),
+    ).toBeNull();
+  });
+
+  it('reserva la consulta de otros usuarios y los cambios de rol a administradores', async () => {
+    const user = await registerAccount();
+    const token = await login(user.email);
+
+    await request(server())
+      .get('/users/admin/' + user.id)
+      .expect(401);
+    await request(server())
+      .patch('/users/admin/' + user.id + '/role')
+      .send({ role: UserRole.ADMINISTRADOR })
+      .expect(401);
+    await request(server())
+      .get('/users/admin/' + user.id)
+      .set('Authorization', 'Bearer ' + token)
+      .expect(403);
+    await request(server())
+      .patch('/users/admin/' + user.id + '/role')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ role: UserRole.ADMINISTRADOR })
+      .expect(403);
+
+    expect(
+      await database().getRepository(User).findOneBy({ id: user.id }),
+    ).toMatchObject({ role: UserRole.ALUMNO });
+  });
+
+  it('permite al administrador consultar usuarios y cambiar sus roles', async () => {
+    const admin = await registerAccount();
+    const user = await registerAccount();
+    await database()
+      .getRepository(User)
+      .update({ id: admin.id }, { role: UserRole.ADMINISTRADOR });
+    const token = await login(admin.email);
+
+    const response = await request(server())
+      .get('/users/admin/' + user.id)
+      .set('Authorization', 'Bearer ' + token)
+      .expect(200);
+    expect(response.body).toEqual(user);
+
+    for (const role of [UserRole.ADMINISTRADOR, UserRole.ALUMNO]) {
+      const updated = await request(server())
+        .patch('/users/admin/' + user.id + '/role')
+        .set('Authorization', 'Bearer ' + token)
+        .send({ role })
+        .expect(200);
+
+      expect(updated.body).toEqual({ ...user, role });
+      expect(
+        await database().getRepository(User).findOneBy({ id: user.id }),
+      ).toMatchObject({ role });
+    }
+  });
+
+  it('valida el rol y el identificador y responde 404 para usuarios inexistentes', async () => {
+    const admin = await registerAccount();
+    await database()
+      .getRepository(User)
+      .update({ id: admin.id }, { role: UserRole.ADMINISTRADOR });
+    const token = await login(admin.email);
+    const missingId = randomUUID();
+
+    for (const invalid of [
+      {},
+      { role: 'profesor' },
+      { role: null },
+      { role: UserRole.ALUMNO, name: 'Campo no permitido' },
+    ]) {
+      await request(server())
+        .patch('/users/admin/' + admin.id + '/role')
+        .set('Authorization', 'Bearer ' + token)
+        .send(invalid)
+        .expect(400);
+    }
+
+    await request(server())
+      .get('/users/admin/no-es-un-uuid')
+      .set('Authorization', 'Bearer ' + token)
+      .expect(400);
+    await request(server())
+      .patch('/users/admin/no-es-un-uuid/role')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ role: UserRole.ALUMNO })
+      .expect(400);
+    await request(server())
+      .get('/users/admin/' + missingId)
+      .set('Authorization', 'Bearer ' + token)
+      .expect(404);
+    await request(server())
+      .patch('/users/admin/' + missingId + '/role')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ role: UserRole.ALUMNO })
+      .expect(404);
+  });
+
+  it('aplica los cambios de rol de inmediato sin emitir un JWT nuevo', async () => {
+    const user = await registerAccount();
+    const token = await login(user.email);
+
+    await database()
+      .getRepository(User)
+      .update({ id: user.id }, { role: UserRole.ADMINISTRADOR });
+    await request(server())
+      .get('/users/admin/' + user.id)
+      .set('Authorization', 'Bearer ' + token)
+      .expect(200);
+
+    await request(server())
+      .patch('/users/admin/' + user.id + '/role')
+      .set('Authorization', 'Bearer ' + token)
+      .send({ role: UserRole.ALUMNO })
+      .expect(200);
+    await request(server())
+      .get('/users/admin/' + user.id)
+      .set('Authorization', 'Bearer ' + token)
+      .expect(403);
+    await request(server())
+      .get('/users/me')
+      .set('Authorization', 'Bearer ' + token)
+      .expect(200);
   });
 
   it('no vincula automaticamente Google a un correo registrado con contrasena', async () => {

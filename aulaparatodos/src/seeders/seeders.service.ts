@@ -1,9 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
-
 import { Category } from '../modules/categories/entities/category.entity';
 import { Course } from '../modules/courses/entities/course.entity';
-
 import { categoriesSeed } from './data/categories.seed';
 import { coursesSeed } from './data/courses.seed';
 
