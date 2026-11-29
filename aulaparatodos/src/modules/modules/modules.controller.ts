@@ -7,6 +7,7 @@ import {
   Get,
   Patch,
   Delete,
+  UseGuards,
 } from '@nestjs/common';
 
 import {
@@ -18,8 +19,11 @@ import {
   ApiTags,
   ApiNotFoundResponse,
   ApiBadRequestResponse,
+  ApiBearerAuth,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth/jwt-auth.guard';
 import { ModulesService } from './modules.service';
 
 import {
@@ -41,11 +45,14 @@ export class ModulesController {
     private readonly modulesService: ModulesService,
   ) {}
 
+  // ADMIN: Crear módulo
   @Post('courses/:courseId/modules')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Crear un módulo educativo dentro de un curso',
     description:
-      'Operación administrativa. El nuevo módulo debe ocupar la siguiente posición disponible dentro del curso.',
+      'Operación destinada a administradores. El nuevo módulo debe ocupar la siguiente posición disponible dentro del curso. Actualmente requiere autenticación JWT.',
   })
   @ApiParam({
     name: 'courseId',
@@ -61,6 +68,9 @@ export class ModulesController {
     schema: {
       example: moduleExample,
     },
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token requerido, inválido o sesión vencida',
   })
   @ApiNotFoundResponse({
     description: 'Curso no encontrado',
@@ -79,6 +89,7 @@ export class ModulesController {
     );
   }
 
+  // Listado público
   @Get('courses/:courseId/modules')
   @ApiOperation({
     summary: 'Obtener todos los módulos de un curso activo',
@@ -111,6 +122,7 @@ export class ModulesController {
     return await this.modulesService.findByCourse(courseId);
   }
 
+  // Detalle público
   @Get('modules/:id')
   @ApiOperation({
     summary: 'Consultar un módulo educativo por su ID',
@@ -140,11 +152,14 @@ export class ModulesController {
     return await this.modulesService.findOne(id);
   }
 
+  // ADMIN: Actualizar módulo
   @Patch('modules/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Actualizar un módulo educativo',
     description:
-      'Operación administrativa. Permite actualizar el título y la posición del módulo. Si se modifica el orden, los demás módulos se reorganizan automáticamente.',
+      'Operación destinada a administradores. Permite actualizar el título y la posición del módulo. Si se modifica el orden, los demás módulos se reorganizan automáticamente. Actualmente requiere autenticación JWT.',
   })
   @ApiParam({
     name: 'id',
@@ -160,6 +175,9 @@ export class ModulesController {
     schema: {
       example: moduleExample,
     },
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token requerido, inválido o sesión vencida',
   })
   @ApiNotFoundResponse({
     description: 'Módulo no encontrado',
@@ -178,11 +196,14 @@ export class ModulesController {
     );
   }
 
+  // ADMIN: Eliminar módulo
   @Delete('modules/:id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Eliminar un módulo educativo sin clases',
     description:
-      'Operación administrativa. Solo permite eliminar módulos que no contienen clases. Los módulos restantes se reordenan automáticamente.',
+      'Operación destinada a administradores. Solo permite eliminar módulos que no contienen clases. Los módulos restantes se reordenan automáticamente. Actualmente requiere autenticación JWT.',
   })
   @ApiParam({
     name: 'id',
@@ -200,6 +221,9 @@ export class ModulesController {
       },
     },
   })
+  @ApiUnauthorizedResponse({
+    description: 'Token requerido, inválido o sesión vencida',
+  })
   @ApiNotFoundResponse({
     description: 'Módulo no encontrado',
   })
@@ -211,5 +235,83 @@ export class ModulesController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return await this.modulesService.remove(id);
+  }
+}
+
+@ApiTags('Admin - Modules')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({
+  description: 'Token requerido, inválido o sesión vencida',
+})
+@UseGuards(JwtAuthGuard)
+@Controller('admin')
+export class AdminModulesController {
+  constructor(
+    private readonly modulesService: ModulesService,
+  ) {}
+
+  // ADMIN: Listar módulos de cualquier curso
+  @Get('courses/:courseId/modules')
+  @ApiOperation({
+    summary: 'Obtener los módulos de cualquier curso',
+    description:
+      'Operación destinada a administradores. Permite consultar los módulos de un curso activo o inactivo, ordenados de forma ascendente según su posición. Actualmente requiere autenticación JWT.',
+  })
+  @ApiParam({
+    name: 'courseId',
+    description: 'UUID del curso',
+    schema: {
+      type: 'string',
+      format: 'uuid',
+    },
+  })
+  @ApiOkResponse({
+    description: 'Listado de módulos obtenido correctamente',
+    schema: {
+      example: [moduleExample],
+    },
+  })
+  @ApiNotFoundResponse({
+    description: 'Curso no encontrado',
+  })
+  @ApiBadRequestResponse({
+    description: 'UUID del curso inválido',
+  })
+  async findByCourseAdmin(
+    @Param('courseId', ParseUUIDPipe) courseId: string,
+  ) {
+    return await this.modulesService.findByCourseAdmin(
+      courseId,
+    );
+  }
+
+  // ADMIN: Consultar cualquier módulo
+  @Get('modules/:id')
+  @ApiOperation({
+    summary: 'Obtener cualquier módulo educativo por su ID',
+    description:
+      'Operación destinada a administradores. Permite consultar un módulo independientemente del estado del curso al que pertenece. Actualmente requiere autenticación JWT.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID del módulo',
+    schema: {
+      type: 'string',
+      format: 'uuid',
+    },
+  })
+  @ApiOkResponse({
+    description: 'Módulo encontrado correctamente',
+  })
+  @ApiNotFoundResponse({
+    description: 'Módulo no encontrado',
+  })
+  @ApiBadRequestResponse({
+    description: 'UUID del módulo inválido',
+  })
+  async findOneAdmin(
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return await this.modulesService.findOneAdmin(id);
   }
 }

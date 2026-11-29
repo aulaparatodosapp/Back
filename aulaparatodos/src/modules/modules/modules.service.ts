@@ -34,6 +34,7 @@ export class ModulesService {
     });
   }
 
+  // Listado público
   async findByCourse(
     courseId: string,
   ): Promise<CourseModule[]> {
@@ -42,6 +43,16 @@ export class ModulesService {
     return await this.modulesRepository.findByCourse(courseId);
   }
 
+  // Listado administrativo
+  async findByCourseAdmin(
+    courseId: string,
+  ): Promise<CourseModule[]> {
+    await this.coursesService.findOneAdmin(courseId);
+
+    return await this.modulesRepository.findByCourse(courseId);
+  }
+
+  // Detalle público
   async findOne(id: string): Promise<CourseModule> {
     const courseModule =
       await this.modulesRepository.findOne(id);
@@ -55,6 +66,7 @@ export class ModulesService {
     return courseModule;
   }
 
+  // Detalle administrativo
   async findOneAdmin(id: string): Promise<CourseModule> {
     const courseModule =
       await this.modulesRepository.findOne(id);

@@ -7,6 +7,7 @@ import {
   Body,
   Param,
   ParseUUIDPipe,
+  UseGuards,
 } from '@nestjs/common';
 
 import {
@@ -17,8 +18,11 @@ import {
   ApiResponse,
   ApiOkResponse,
   ApiCreatedResponse,
+  ApiBearerAuth,
+  ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
 
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth/jwt-auth.guard';
 import { CategoriesService } from './categories.service';
 import { Category } from './entities/category.entity';
 
@@ -77,13 +81,20 @@ export class CategoriesController {
   }
 
   @Post()
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Crear una categoría',
+    description:
+      'Operación destinada a administradores. Actualmente requiere autenticación JWT.',
   })
   @ApiBody({ type: CreateCategoryDto })
   @ApiCreatedResponse({
     description: 'Categoría creada correctamente',
     type: Category,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token requerido, inválido o sesión vencida',
   })
   @ApiResponse({
     status: 400,
@@ -100,8 +111,12 @@ export class CategoriesController {
   }
 
   @Patch(':id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Actualizar una categoría',
+    description:
+      'Operación destinada a administradores. Actualmente requiere autenticación JWT.',
   })
   @ApiParam({
     name: 'id',
@@ -113,6 +128,9 @@ export class CategoriesController {
   @ApiOkResponse({
     description: 'Categoría actualizada correctamente',
     type: Category,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token requerido, inválido o sesión vencida',
   })
   @ApiResponse({
     status: 400,
@@ -134,10 +152,12 @@ export class CategoriesController {
   }
 
   @Delete(':id')
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Eliminar una categoría',
     description:
-      'Elimina físicamente una categoría. La operación puede fallar si existen cursos asociados.',
+      'Operación destinada a administradores. Elimina físicamente una categoría. Actualmente requiere autenticación JWT. Puede fallar si existen cursos asociados.',
   })
   @ApiParam({
     name: 'id',
@@ -152,6 +172,9 @@ export class CategoriesController {
         id: '550e8400-e29b-41d4-a716-446655440000',
       },
     },
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token requerido, inválido o sesión vencida',
   })
   @ApiResponse({
     status: 400,
