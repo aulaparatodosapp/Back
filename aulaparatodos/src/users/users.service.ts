@@ -1,8 +1,22 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { QueryFailedError } from 'typeorm';
 import type { Repository } from 'typeorm';
 import { normalizeNationalPhone } from './phone-countries';
-import { User } from './user.entity';
+import { User, UserRole } from './user.entity';
+
+type ProfileData = {
+  name?: string;
+  lastName?: string;
+  email?: string;
+  phoneCountryCode?: string;
+  phone?: string;
+  birthDate?: string;
+};
 
 @Injectable()
 export class UsersService {
@@ -54,28 +68,44 @@ export class UsersService {
     return this.toPublicUser(saved);
   }
 
-  async completeProfile(
-    userId: string,
-    data: {
-      lastName: string;
-      phoneCountryCode: string;
-      phone: string;
-      birthDate: string;
-    },
-  ) {
+  async completeProfile(userId: string, data: ProfileData) {
     const user = await this.usersRepository.findOneBy({ id: userId });
 
     if (!user) {
       throw new NotFoundException('Usuario no encontrado');
     }
 
-    user.lastName = data.lastName;
-    user.phoneCountryCode = data.phoneCountryCode;
-    user.phone = normalizeNationalPhone(data.phone);
-    user.birthDate = data.birthDate;
+    const changes: ProfileData = {};
 
-    const saved = await this.usersRepository.save(user);
-    return this.toPublicUser(saved);
+    if (data.name !== undefined) changes.name = data.name;
+    if (data.lastName !== undefined) changes.lastName = data.lastName;
+    if (data.email !== undefined) {
+      changes.email = data.email.trim().toLowerCase();
+    }
+    if (data.phoneCountryCode !== undefined) {
+      changes.phoneCountryCode = data.phoneCountryCode;
+    }
+    if (data.phone !== undefined) {
+      changes.phone = normalizeNationalPhone(data.phone);
+    }
+    if (data.birthDate !== undefined) changes.birthDate = data.birthDate;
+
+    if (Object.keys(changes).length > 0) {
+      try {
+        await this.usersRepository.update({ id: userId }, changes);
+      } catch (error) {
+        if (
+          error instanceof QueryFailedError &&
+          (error.driverError as { code?: string }).code === '23505'
+        ) {
+          throw new ConflictException('El correo ya está registrado');
+        }
+
+        throw error;
+      }
+    }
+
+    return this.getById(userId);
   }
 
   private toPublicUser(user: User) {
@@ -103,5 +133,15 @@ export class UsersService {
     }
 
     return this.toPublicUser(user);
+  }
+
+  async updateRole(id: string, role: UserRole) {
+    const result = await this.usersRepository.update({ id }, { role });
+
+    if (result.affected === 0) {
+      throw new NotFoundException('Usuario no encontrado');
+    }
+
+    return this.getById(id);
   }
 }
