@@ -36,7 +36,13 @@ import { Session } from './session.entity';
     JwtAuthGuard,
     {
       provide: OAuth2Client,
-      useFactory: () => new OAuth2Client(),
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) =>
+        new OAuth2Client(
+          config.get<string>('GOOGLE_CLIENT_ID')?.trim(),
+          config.get<string>('GOOGLE_CLIENT_SECRET')?.trim(),
+          config.get<string>('GOOGLE_CALLBACK_URL')?.trim(),
+        ),
     },
   ],
   exports: [JwtAuthGuard],

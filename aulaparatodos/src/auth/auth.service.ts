@@ -10,13 +10,25 @@ import { Session } from './session.entity';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { InjectRepository } from '@nestjs/typeorm';
-import { OAuth2Client } from 'google-auth-library';
+import { CodeChallengeMethod, OAuth2Client } from 'google-auth-library';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { IsNull, QueryFailedError } from 'typeorm';
 import type { Repository } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { UsersService } from '../users/users.service';
+import type { User } from '../users/user.entity';
+import {
+  frontendOrigin,
+  GOOGLE_OAUTH_TTL_SECONDS,
+  SESSION_TTL_SECONDS,
+} from './auth-cookies';
 
-const SESSION_TTL_SECONDS = 2 * 60 * 60;
+interface GoogleOAuthTransaction {
+  purpose: 'google-oauth';
+  state: string;
+  nonce: string;
+  codeVerifier: string;
+}
 
 @Injectable()
 export class AuthService {
@@ -31,7 +43,10 @@ export class AuthService {
   ) {}
 
   async register(dto: RegisterDto) {
-    if (dto.password !== dto.confirmPassword) {
+    if (
+      dto.confirmPassword !== undefined &&
+      dto.password !== dto.confirmPassword
+    ) {
       throw new BadRequestException('Las contraseñas no coinciden');
     }
 
@@ -90,10 +105,169 @@ export class AuthService {
       throw new UnauthorizedException('Credenciales inválidas');
     }
 
-    return this.createSessionToken(user.id);
+    const session = await this.createSessionToken(user.id);
+    return {
+      ...session,
+      token: session.access_token,
+      user: this.frontendUser(user),
+    };
   }
 
-  async googleLogin(dto: GoogleLoginDto) {
+  async startGoogleLogin() {
+    this.googleOAuthConfig();
+    const state = randomBytes(32).toString('base64url');
+    const nonce = randomBytes(32).toString('base64url');
+    const codeVerifier = randomBytes(32).toString('base64url');
+    const codeChallenge = createHash('sha256')
+      .update(codeVerifier)
+      .digest('base64url');
+    const transactionToken = await this.jwtService.signAsync(
+      { purpose: 'google-oauth', state, nonce, codeVerifier },
+      { expiresIn: GOOGLE_OAUTH_TTL_SECONDS, audience: 'google-oauth' },
+    );
+
+    return {
+      transactionToken,
+      url: this.googleClient.generateAuthUrl({
+        scope: ['openid', 'email', 'profile'],
+        state,
+        nonce,
+        code_challenge: codeChallenge,
+        code_challenge_method: CodeChallengeMethod.S256,
+        prompt: 'select_account',
+      }),
+    };
+  }
+
+  async verifyGoogleTransaction(state: unknown, cookie: string | undefined) {
+    if (typeof state !== 'string' || !cookie) {
+      throw new UnauthorizedException('Intento de Google inválido o vencido');
+    }
+
+    try {
+      const transaction = await this.jwtService.verifyAsync<
+        Record<string, unknown>
+      >(cookie, { audience: 'google-oauth', algorithms: ['HS256'] });
+      if (
+        transaction.purpose !== 'google-oauth' ||
+        typeof transaction.state !== 'string' ||
+        typeof transaction.nonce !== 'string' ||
+        typeof transaction.codeVerifier !== 'string' ||
+        state.length !== transaction.state.length ||
+        !timingSafeEqual(Buffer.from(state), Buffer.from(transaction.state))
+      ) {
+        throw new Error('Intento inválido');
+      }
+      return {
+        purpose: 'google-oauth' as const,
+        state: transaction.state,
+        nonce: transaction.nonce,
+        codeVerifier: transaction.codeVerifier,
+      };
+    } catch {
+      throw new UnauthorizedException('Intento de Google inválido o vencido');
+    }
+  }
+
+  async completeGoogleLogin(
+    code: unknown,
+    transaction: GoogleOAuthTransaction,
+  ) {
+    this.googleOAuthConfig();
+    if (typeof code !== 'string' || !code || code.length > 4096) {
+      throw new UnauthorizedException('Código de Google inválido');
+    }
+
+    const { tokens } = await this.googleClient
+      .getToken({ code, codeVerifier: transaction.codeVerifier })
+      .catch(() => {
+        throw new UnauthorizedException(
+          'No se pudo validar el ingreso con Google',
+        );
+      });
+    if (!tokens.id_token) {
+      throw new UnauthorizedException(
+        'Google no devolvió una credencial de identidad',
+      );
+    }
+    return this.authenticateGoogleToken(tokens.id_token, transaction.nonce);
+  }
+
+  googleFrontendRedirect(error?: 'access_denied' | 'google_auth_failed') {
+    const url = new URL('/auth/callback', frontendOrigin(this.configService));
+    if (error) url.searchParams.set('error', error);
+    return url.toString();
+  }
+
+  async getProfile(userId: string) {
+    const user = await this.usersService.getById(userId);
+    return { user: this.frontendUser(user) };
+  }
+
+  private frontendUser(
+    user: Pick<
+      User,
+      | 'id'
+      | 'role'
+      | 'name'
+      | 'lastName'
+      | 'email'
+      | 'phoneCountryCode'
+      | 'phone'
+      | 'birthDate'
+    >,
+  ) {
+    return {
+      id: user.id,
+      role: user.role,
+      firstName: user.name,
+      lastName: user.lastName ?? '',
+      email: user.email,
+      telefono: [user.phoneCountryCode, user.phone].filter(Boolean).join(' '),
+      fechaNacimiento: user.birthDate ?? '',
+    };
+  }
+
+  googleLogin(dto: GoogleLoginDto) {
+    return this.authenticateGoogleToken(dto.idToken);
+  }
+
+  private googleOAuthConfig() {
+    const clientId = this.configService.get<string>('GOOGLE_CLIENT_ID')?.trim();
+    const clientSecret = this.configService
+      .get<string>('GOOGLE_CLIENT_SECRET')
+      ?.trim();
+    const callback = this.configService
+      .get<string>('GOOGLE_CALLBACK_URL')
+      ?.trim();
+
+    try {
+      const url = new URL(callback ?? '');
+      const local = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+      if (
+        !clientId ||
+        !clientSecret ||
+        (url.protocol !== 'https:' && !(local && url.protocol === 'http:')) ||
+        url.pathname !== '/auth/google/callback' ||
+        url.username ||
+        url.password ||
+        url.search ||
+        url.hash
+      ) {
+        throw new Error('Configuración inválida');
+      }
+      frontendOrigin(this.configService);
+    } catch {
+      throw new ServiceUnavailableException(
+        'El inicio de sesión con Google todavía no está configurado',
+      );
+    }
+  }
+
+  private async authenticateGoogleToken(
+    idToken: string,
+    expectedNonce?: string,
+  ) {
     const clientId = this.configService.get<string>('GOOGLE_CLIENT_ID')?.trim();
 
     if (!clientId) {
@@ -103,7 +277,7 @@ export class AuthService {
     }
 
     const ticket = await this.googleClient
-      .verifyIdToken({ idToken: dto.idToken, audience: clientId })
+      .verifyIdToken({ idToken, audience: clientId })
       .catch(() => {
         throw new UnauthorizedException('Credencial de Google inválida');
       });
@@ -111,6 +285,12 @@ export class AuthService {
 
     if (!payload?.sub || !payload.email || payload.email_verified !== true) {
       throw new UnauthorizedException('Cuenta de Google no verificada');
+    }
+
+    if (expectedNonce !== undefined && payload.nonce !== expectedNonce) {
+      throw new UnauthorizedException(
+        'La credencial no corresponde al intento de Google',
+      );
     }
 
     const existingUser = await this.usersService.findByGoogleId(payload.sub);

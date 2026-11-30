@@ -18,9 +18,13 @@ export const typeOrmConfig = (
     username: configService.getOrThrow<string>('DB_USERNAME'),
     password: configService.getOrThrow<string>('DB_PASSWORD'),
     database: configService.getOrThrow<string>('DB_NAME'),
+    ssl:
+      configService.get<string>('DB_SSL') === 'true'
+        ? { rejectUnauthorized: true }
+        : false,
 
     autoLoadEntities: true,
-    synchronize: false,
+    synchronize: configService.get<string>('DB_SYNCHRONIZE') === 'true',
     logging: true,
     dropSchema: false,
     retryAttempts: 1,

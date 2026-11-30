@@ -11,6 +11,8 @@ export const PHONE_COUNTRIES = [
   { isoCode: 'MX', name: 'México', dialCode: '+52', label: '+52 MÉXICO' },
   { isoCode: 'PE', name: 'Perú', dialCode: '+51', label: '+51 PERÚ' },
   { isoCode: 'UY', name: 'Uruguay', dialCode: '+598', label: '+598 URUGUAY' },
+  { isoCode: 'CU', name: 'Cuba', dialCode: '+53', label: '+53 CUBA' },
+  { isoCode: 'BR', name: 'Brasil', dialCode: '+55', label: '+55 BRASIL' },
 ] as const;
 
 export const PHONE_COUNTRY_CODES: string[] = PHONE_COUNTRIES.map(
