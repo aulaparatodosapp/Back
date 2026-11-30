@@ -1,8 +1,17 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
+import { AuthModule } from './auth/auth.module';
+import { UsersModule } from './users/users.module';
+import { CoursesModule } from './modules/courses/courses.module';
+import { CategoriesModule } from './modules/categories/categories.module';
+import { ModulesModule } from './modules/modules/modules.module';
+import { LessonsModule } from './modules/lessons/lessons.module';
+import { SeedersModule } from './seeders/seeders.module';
 import { NotificationsEmailModule } from './notifications-email/notifications-email.module';
+import { typeOrmConfig } from './config/typeorm.config';
 
 @Module({
   imports: [
@@ -10,6 +19,21 @@ import { NotificationsEmailModule } from './notifications-email/notifications-em
       isGlobal: true,
       envFilePath: ['.env.development.local', '.env'],
     }),
+
+    TypeOrmModule.forRootAsync({
+      imports: [ConfigModule],
+      inject: [ConfigService],
+      useFactory: (configService: ConfigService) =>
+        typeOrmConfig(configService),
+    }),
+
+    AuthModule,
+    UsersModule,
+    CoursesModule,
+    CategoriesModule,
+    ModulesModule,
+    LessonsModule,
+    SeedersModule,
     NotificationsEmailModule,
   ],
   controllers: [AppController],
