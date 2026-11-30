@@ -1,25 +1,46 @@
 import { Injectable } from '@nestjs/common';
 import { CreateDonationDto } from './dto/create-donation.dto';
-import { Donation } from './entities/donation.entity';
+import { Donation, DonationStatus } from './entities/donation.entity';
+import { DonationsRepository } from './donations.repository';
 import {
-  DonationsRepository,
+  CheckoutSessionResponse,
   DonationsSummaryResponse,
-} from './donations.repository';
+  PaginatedDonationsResponse,
+  WebhookResponse,
+} from './interfaces/donations.interfaces';
 
 @Injectable()
 export class DonationsService {
   constructor(private readonly donationsRepository: DonationsRepository) {}
 
-  create(createDonationDto: CreateDonationDto): Promise<Donation> {
-    return this.donationsRepository.create(createDonationDto);
+  createCheckoutSession(
+    createDonationDto: CreateDonationDto,
+  ): Promise<CheckoutSessionResponse> {
+    return this.donationsRepository.createCheckoutSession(createDonationDto);
   }
 
-  findAll(userId?: string): Promise<Donation[]> {
-    return this.donationsRepository.findAll(userId);
+  handleWebhook(
+    signature: string,
+    rawBody: Buffer | undefined,
+  ): Promise<WebhookResponse> {
+    return this.donationsRepository.handleWebhook(signature, rawBody);
+  }
+
+  findAll(
+    status?: DonationStatus,
+    userId?: string,
+    page?: number,
+    limit?: number,
+  ): Promise<PaginatedDonationsResponse> {
+    return this.donationsRepository.findAll(status, userId, page, limit);
   }
 
   getSummary(): Promise<DonationsSummaryResponse> {
     return this.donationsRepository.getSummary();
+  }
+
+  findBySessionId(sessionId: string): Promise<Donation> {
+    return this.donationsRepository.findBySessionId(sessionId);
   }
 
   findOne(id: string): Promise<Donation> {

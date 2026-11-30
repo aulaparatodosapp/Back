@@ -1,8 +1,5 @@
 import {
-  IsBoolean,
-  IsDateString,
   IsEmail,
-  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsPositive,
@@ -14,11 +11,6 @@ import {
 } from 'class-validator';
 
 export class CreateDonationDto {
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(150)
-  donorName!: string;
-
   @IsNumber({ maxDecimalPlaces: 2 })
   @IsPositive()
   @Min(1)
@@ -30,28 +22,21 @@ export class CreateDonationDto {
   currency?: string;
 
   @IsOptional()
+  @IsUUID()
+  userId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  donorName?: string;
+
+  @IsOptional()
   @IsEmail()
   @MaxLength(254)
   donorEmail?: string;
 
   @IsOptional()
-  @IsUUID()
-  userId?: string;
-
-  @IsOptional()
-  @IsUUID()
-  paymentId?: string;
-
-  @IsOptional()
   @IsString()
   @MaxLength(500)
   message?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  isAnonymous?: boolean;
-
-  @IsOptional()
-  @IsDateString()
-  donatedAt?: string;
 }
