@@ -18,6 +18,8 @@ export const typeOrmConfig = (
     username: configService.getOrThrow<string>('DB_USERNAME'),
     password: configService.getOrThrow<string>('DB_PASSWORD'),
     database: configService.getOrThrow<string>('DB_NAME'),
+    // Requerido por bases remotas (p. ej. Render). Sin DB_SSL=true no se usa SSL.
+    ssl: configService.get<string>('DB_SSL') === 'true',
 
     autoLoadEntities: true,
     synchronize: false,
