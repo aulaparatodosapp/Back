@@ -38,10 +38,13 @@ export class NotificationsEmailService {
   }
 
   private getSenderConfig(): { email: string; name: string } | null {
-    const email: string | undefined =
+    const rawEmail: string | undefined =
       this.configService.get('BREVO_SENDER_EMAIL');
-    const name: string =
+    const rawName: string =
       this.configService.get('BREVO_SENDER_NAME') || 'Aula Para Todos';
+
+    const email = rawEmail?.trim();
+    const name = rawName.trim() || 'Aula Para Todos';
 
     if (!email) {
       this.logger.warn(
@@ -92,7 +95,7 @@ export class NotificationsEmailService {
       if (!response.ok) {
         const errorText = await response.text();
         this.logger.error(
-          `Error al enviar correo a ${to.email} vía Brevo (${response.status}): ${errorText}`,
+          `Error al enviar correo a ${to.email} desde "${sender.email}" vía Brevo (${response.status}): ${errorText}`,
         );
         return null;
       }
