@@ -1,3 +1,4 @@
+
 import {
   Body,
   Controller,
@@ -21,9 +22,14 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiUnauthorizedResponse,
+  ApiForbiddenResponse,
 } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth/jwt-auth.guard';
+import { RolesGuard } from '../../auth/guards/roles/roles.guard';
+import { Roles } from '../../auth/decorators/roles.decorator';
+import { UserRole } from '../../users/user.entity';
+
 import { ModulesService } from './modules.service';
 
 import {
@@ -47,12 +53,13 @@ export class ModulesController {
 
   // ADMIN: Crear módulo
   @Post('courses/:courseId/modules')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMINISTRADOR)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Crear un módulo educativo dentro de un curso',
     description:
-      'Operación destinada a administradores. El nuevo módulo debe ocupar la siguiente posición disponible dentro del curso. Actualmente requiere autenticación JWT.',
+      'Operación exclusiva para usuarios administradores. El nuevo módulo debe ocupar la siguiente posición disponible dentro del curso.',
   })
   @ApiParam({
     name: 'courseId',
@@ -71,6 +78,9 @@ export class ModulesController {
   })
   @ApiUnauthorizedResponse({
     description: 'Token requerido, inválido o sesión vencida',
+  })
+  @ApiForbiddenResponse({
+    description: 'No tienes permisos de administrador',
   })
   @ApiNotFoundResponse({
     description: 'Curso no encontrado',
@@ -154,12 +164,13 @@ export class ModulesController {
 
   // ADMIN: Actualizar módulo
   @Patch('modules/:id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMINISTRADOR)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Actualizar un módulo educativo',
     description:
-      'Operación destinada a administradores. Permite actualizar el título y la posición del módulo. Si se modifica el orden, los demás módulos se reorganizan automáticamente. Actualmente requiere autenticación JWT.',
+      'Operación exclusiva para usuarios administradores. Permite actualizar el título y la posición del módulo. Si se modifica el orden, los demás módulos se reorganizan automáticamente.',
   })
   @ApiParam({
     name: 'id',
@@ -178,6 +189,9 @@ export class ModulesController {
   })
   @ApiUnauthorizedResponse({
     description: 'Token requerido, inválido o sesión vencida',
+  })
+  @ApiForbiddenResponse({
+    description: 'No tienes permisos de administrador',
   })
   @ApiNotFoundResponse({
     description: 'Módulo no encontrado',
@@ -198,12 +212,13 @@ export class ModulesController {
 
   // ADMIN: Eliminar módulo
   @Delete('modules/:id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMINISTRADOR)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Eliminar un módulo educativo sin clases',
     description:
-      'Operación destinada a administradores. Solo permite eliminar módulos que no contienen clases. Los módulos restantes se reordenan automáticamente. Actualmente requiere autenticación JWT.',
+      'Operación exclusiva para usuarios administradores. Solo permite eliminar módulos que no contienen clases. Los módulos restantes se reordenan automáticamente.',
   })
   @ApiParam({
     name: 'id',
@@ -224,6 +239,9 @@ export class ModulesController {
   @ApiUnauthorizedResponse({
     description: 'Token requerido, inválido o sesión vencida',
   })
+  @ApiForbiddenResponse({
+    description: 'No tienes permisos de administrador',
+  })
   @ApiNotFoundResponse({
     description: 'Módulo no encontrado',
   })
@@ -243,7 +261,11 @@ export class ModulesController {
 @ApiUnauthorizedResponse({
   description: 'Token requerido, inválido o sesión vencida',
 })
-@UseGuards(JwtAuthGuard)
+@ApiForbiddenResponse({
+  description: 'No tienes permisos de administrador',
+})
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMINISTRADOR)
 @Controller('admin')
 export class AdminModulesController {
   constructor(
@@ -255,7 +277,7 @@ export class AdminModulesController {
   @ApiOperation({
     summary: 'Obtener los módulos de cualquier curso',
     description:
-      'Operación destinada a administradores. Permite consultar los módulos de un curso activo o inactivo, ordenados de forma ascendente según su posición. Actualmente requiere autenticación JWT.',
+      'Operación exclusiva para usuarios administradores. Permite consultar los módulos de un curso activo o inactivo, ordenados de forma ascendente según su posición.',
   })
   @ApiParam({
     name: 'courseId',
@@ -290,7 +312,7 @@ export class AdminModulesController {
   @ApiOperation({
     summary: 'Obtener cualquier módulo educativo por su ID',
     description:
-      'Operación destinada a administradores. Permite consultar un módulo independientemente del estado del curso al que pertenece. Actualmente requiere autenticación JWT.',
+      'Operación exclusiva para usuarios administradores. Permite consultar un módulo independientemente del estado del curso al que pertenece.',
   })
   @ApiParam({
     name: 'id',

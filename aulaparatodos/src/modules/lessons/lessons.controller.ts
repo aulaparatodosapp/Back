@@ -1,3 +1,4 @@
+
 import {
   Body,
   Controller,
@@ -21,9 +22,14 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiUnauthorizedResponse,
+  ApiForbiddenResponse,
 } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth/jwt-auth.guard';
+import { RolesGuard } from '../../auth/guards/roles/roles.guard';
+import { Roles } from '../../auth/decorators/roles.decorator';
+import { UserRole } from '../../users/user.entity';
+
 import { LessonsService } from './lessons.service';
 
 import {
@@ -55,12 +61,13 @@ export class LessonsController {
 
   // ADMIN: Crear clase
   @Post('modules/:moduleId/lessons')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMINISTRADOR)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Crear una clase dentro de un módulo',
     description:
-      'Operación destinada a administradores. Permite crear clases estándar o Premium. La nueva clase debe ocupar la siguiente posición disponible dentro del módulo. Actualmente requiere autenticación JWT.',
+      'Operación exclusiva para usuarios administradores. Permite crear clases estándar o Premium. La nueva clase debe ocupar la siguiente posición disponible dentro del módulo.',
   })
   @ApiParam({
     name: 'moduleId',
@@ -79,6 +86,9 @@ export class LessonsController {
   })
   @ApiUnauthorizedResponse({
     description: 'Token requerido, inválido o sesión vencida',
+  })
+  @ApiForbiddenResponse({
+    description: 'No tienes permisos de administrador',
   })
   @ApiNotFoundResponse({
     description: 'Módulo no encontrado',
@@ -165,12 +175,13 @@ export class LessonsController {
 
   // ADMIN: Actualizar clase
   @Patch('lessons/:id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMINISTRADOR)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Actualizar una clase',
     description:
-      'Operación destinada a administradores. Permite actualizar el título, descripción, contenido, video, clasificación Premium y posición de una clase. Si se modifica el orden, las demás clases se reorganizan automáticamente. Actualmente requiere autenticación JWT.',
+      'Operación exclusiva para usuarios administradores. Permite actualizar el título, descripción, contenido, video, clasificación Premium y posición de una clase. Si se modifica el orden, las demás clases se reorganizan automáticamente.',
   })
   @ApiParam({
     name: 'id',
@@ -189,6 +200,9 @@ export class LessonsController {
   })
   @ApiUnauthorizedResponse({
     description: 'Token requerido, inválido o sesión vencida',
+  })
+  @ApiForbiddenResponse({
+    description: 'No tienes permisos de administrador',
   })
   @ApiNotFoundResponse({
     description: 'Clase no encontrada',
@@ -209,12 +223,13 @@ export class LessonsController {
 
   // ADMIN: Eliminar clase
   @Delete('lessons/:id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMINISTRADOR)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Eliminar una clase',
     description:
-      'Operación destinada a administradores. Elimina una clase y reorganiza automáticamente las posiciones de las clases restantes dentro del módulo. Actualmente requiere autenticación JWT.',
+      'Operación exclusiva para usuarios administradores. Elimina una clase y reorganiza automáticamente las posiciones de las clases restantes dentro del módulo.',
   })
   @ApiParam({
     name: 'id',
@@ -235,6 +250,9 @@ export class LessonsController {
   @ApiUnauthorizedResponse({
     description: 'Token requerido, inválido o sesión vencida',
   })
+  @ApiForbiddenResponse({
+    description: 'No tienes permisos de administrador',
+  })
   @ApiNotFoundResponse({
     description: 'Clase no encontrada',
   })
@@ -253,7 +271,11 @@ export class LessonsController {
 @ApiUnauthorizedResponse({
   description: 'Token requerido, inválido o sesión vencida',
 })
-@UseGuards(JwtAuthGuard)
+@ApiForbiddenResponse({
+  description: 'No tienes permisos de administrador',
+})
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMINISTRADOR)
 @Controller('admin')
 export class AdminLessonsController {
   constructor(
@@ -265,7 +287,7 @@ export class AdminLessonsController {
   @ApiOperation({
     summary: 'Obtener todas las clases de un módulo',
     description:
-      'Operación destinada a administradores. Permite consultar las clases de un módulo perteneciente a un curso activo o inactivo, incluyendo contenido educativo y URL del video. Actualmente requiere autenticación JWT.',
+      'Operación exclusiva para usuarios administradores. Permite consultar las clases de un módulo perteneciente a un curso activo o inactivo, incluyendo contenido educativo y URL del video.',
   })
   @ApiParam({
     name: 'moduleId',
@@ -300,7 +322,7 @@ export class AdminLessonsController {
   @ApiOperation({
     summary: 'Obtener el detalle completo de una clase',
     description:
-      'Operación destinada a administradores. Permite consultar una clase independientemente del estado del curso, incluyendo contenido educativo y URL del video. Actualmente requiere autenticación JWT.',
+      'Operación exclusiva para usuarios administradores. Permite consultar una clase independientemente del estado del curso, incluyendo contenido educativo y URL del video.',
   })
   @ApiParam({
     name: 'id',
@@ -328,3 +350,4 @@ export class AdminLessonsController {
     return await this.lessonsService.findOneAdmin(id);
   }
 }
+

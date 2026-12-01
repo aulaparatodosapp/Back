@@ -1,3 +1,4 @@
+
 import {
   Controller,
   Get,
@@ -20,9 +21,14 @@ import {
   ApiCreatedResponse,
   ApiBearerAuth,
   ApiUnauthorizedResponse,
+  ApiForbiddenResponse,
 } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth/jwt-auth.guard';
+import { RolesGuard } from '../../auth/guards/roles/roles.guard';
+import { Roles } from '../../auth/decorators/roles.decorator';
+import { UserRole } from '../../users/user.entity';
+
 import { CoursesService } from './courses.service';
 import { Course } from './entities/course.entity';
 
@@ -92,12 +98,13 @@ export class CoursesController {
 
   // ADMIN: Crear curso
   @Post()
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMINISTRADOR)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Crear un curso',
     description:
-      'Operación destinada a administradores. Permite crear un curso inactivo asociado a una categoría existente y asignarle un nivel básico, intermedio o avanzado. Actualmente requiere autenticación JWT.',
+      'Operación exclusiva para usuarios administradores. Permite crear un curso inactivo asociado a una categoría existente y asignarle un nivel básico, intermedio o avanzado.',
   })
   @ApiBody({ type: CreateCourseDto })
   @ApiCreatedResponse({
@@ -106,6 +113,9 @@ export class CoursesController {
   })
   @ApiUnauthorizedResponse({
     description: 'Token requerido, inválido o sesión vencida',
+  })
+  @ApiForbiddenResponse({
+    description: 'No tienes permisos de administrador',
   })
   @ApiResponse({
     status: 400,
@@ -123,12 +133,13 @@ export class CoursesController {
 
   // ADMIN: Editar curso
   @Patch(':id')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMINISTRADOR)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Actualizar un curso',
     description:
-      'Operación destinada a administradores. Permite modificar parcialmente los datos de un curso activo o inactivo, incluyendo su nivel. Actualmente requiere autenticación JWT.',
+      'Operación exclusiva para usuarios administradores. Permite modificar parcialmente los datos de un curso activo o inactivo, incluyendo su nivel.',
   })
   @ApiParam({
     name: 'id',
@@ -143,6 +154,9 @@ export class CoursesController {
   })
   @ApiUnauthorizedResponse({
     description: 'Token requerido, inválido o sesión vencida',
+  })
+  @ApiForbiddenResponse({
+    description: 'No tienes permisos de administrador',
   })
   @ApiResponse({
     status: 400,
@@ -161,12 +175,13 @@ export class CoursesController {
 
   // ADMIN: Activar o desactivar curso
   @Patch(':id/status')
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMINISTRADOR)
   @ApiBearerAuth()
   @ApiOperation({
     summary: 'Activar o desactivar un curso',
     description:
-      'Operación destinada a administradores. Permite modificar el estado de un curso sin eliminarlo de la base de datos. Actualmente requiere autenticación JWT.',
+      'Operación exclusiva para usuarios administradores. Permite modificar el estado de un curso sin eliminarlo de la base de datos.',
   })
   @ApiParam({
     name: 'id',
@@ -181,6 +196,9 @@ export class CoursesController {
   })
   @ApiUnauthorizedResponse({
     description: 'Token requerido, inválido o sesión vencida',
+  })
+  @ApiForbiddenResponse({
+    description: 'No tienes permisos de administrador',
   })
   @ApiResponse({
     status: 400,
@@ -206,7 +224,11 @@ export class CoursesController {
 @ApiUnauthorizedResponse({
   description: 'Token requerido, inválido o sesión vencida',
 })
-@UseGuards(JwtAuthGuard)
+@ApiForbiddenResponse({
+  description: 'No tienes permisos de administrador',
+})
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMINISTRADOR)
 @Controller('admin/courses')
 export class AdminCoursesController {
   constructor(
@@ -218,7 +240,7 @@ export class AdminCoursesController {
   @ApiOperation({
     summary: 'Listar todos los cursos',
     description:
-      'Operación destinada a administradores. Permite consultar cursos activos e inactivos, con paginación, búsqueda y filtros por categoría, modalidad, nivel y estado. Actualmente requiere autenticación JWT.',
+      'Operación exclusiva para usuarios administradores. Permite consultar cursos activos e inactivos, con paginación, búsqueda y filtros por categoría, modalidad, nivel y estado.',
   })
   @ApiOkResponse({
     description: 'Listado de cursos obtenido correctamente',
@@ -238,7 +260,7 @@ export class AdminCoursesController {
   @ApiOperation({
     summary: 'Obtener cualquier curso por ID',
     description:
-      'Operación destinada a administradores. Permite consultar el detalle de un curso independientemente de su estado. Actualmente requiere autenticación JWT.',
+      'Operación exclusiva para usuarios administradores. Permite consultar el detalle de un curso independientemente de su estado.',
   })
   @ApiParam({
     name: 'id',
@@ -264,6 +286,7 @@ export class AdminCoursesController {
     return this.coursesService.findOneAdmin(id);
   }
 }
+
 
 
 
