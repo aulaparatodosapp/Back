@@ -534,6 +534,7 @@ describe('Google OAuth y sesión del frontend', () => {
         telefono: '+54 11 5555-1234',
         fechaNacimiento: '2000-05-20',
         password: PASSWORD,
+        confirmPassword: PASSWORD,
         ...overrides,
       };
     }
@@ -544,7 +545,7 @@ describe('Google OAuth y sesión del frontend', () => {
       ['Cuba', '+53 5 123-4567', '+53', '51234567'],
       ['Brasil', '+55 11 91234-5678', '+55', '11912345678'],
     ])(
-      'acepta el registro del formulario para %s',
+      'acepta el registro del formulario para %s con confirmación',
       async (_, phone, prefix, national) => {
         const response = await request(app.getHttpServer())
           .post('/auth/register')
@@ -565,6 +566,8 @@ describe('Google OAuth y sesión del frontend', () => {
         expect(await bcrypt.compare(PASSWORD, stored.passwordHash!)).toBe(true);
         expect(response.body).not.toHaveProperty('passwordHash');
         expect(response.body).not.toHaveProperty('password');
+        expect(response.body).not.toHaveProperty('confirmPassword');
+        expect(stored).not.toHaveProperty('confirmPassword');
         expect(response.body).not.toHaveProperty('access_token');
         expect(sessions.size).toBe(0);
         expect(cookies(response)).toEqual([]);
@@ -592,12 +595,28 @@ describe('Google OAuth y sesión del frontend', () => {
       });
     });
 
-    it('rechaza la confirmación incorrecta cuando se envía', async () => {
-      await request(app.getHttpServer())
+    it.each([undefined, null, '', 123])(
+      'exige una confirmación de contraseña válida: %j',
+      async (confirmPassword) => {
+        await request(app.getHttpServer())
+          .post('/auth/register')
+          .send(registration({ confirmPassword }))
+          .expect(400);
+        expect(people.size).toBe(0);
+        expect(sessions.size).toBe(0);
+      },
+    );
+
+    it('rechaza una confirmación que no coincide con la contraseña', async () => {
+      const response = await request(app.getHttpServer())
         .post('/auth/register')
         .send(registration({ confirmPassword: 'OtraClave123!' }))
         .expect(400);
+      expect(response.body).toMatchObject({
+        message: 'Las contraseñas no coinciden',
+      });
       expect(people.size).toBe(0);
+      expect(sessions.size).toBe(0);
     });
 
     it.each([
@@ -613,8 +632,7 @@ describe('Google OAuth y sesión del frontend', () => {
       { fechaNacimiento: '2000-02-31' },
       { email: 'correo-invalido' },
       { password: 'corta' },
-      { password: 'á'.repeat(37) },
-      { confirmPassword: null },
+      { password: 'á'.repeat(37), confirmPassword: 'á'.repeat(37) },
       { role: 'admin' },
       { googleId: 'identidad-no-verificada' },
       { passwordHash: 'hash-enviado-por-el-cliente' },

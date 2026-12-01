@@ -10,12 +10,14 @@ import { CategoriesModule } from './modules/categories/categories.module';
 import { ModulesModule } from './modules/modules/modules.module';
 import { LessonsModule } from './modules/lessons/lessons.module';
 import { SeedersModule } from './seeders/seeders.module';
+import { DonationsModule } from './donations/donations.module';
 import { typeOrmConfig } from './config/typeorm.config';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       isGlobal: true,
+      envFilePath: ['.env.development.local', '.env'],
     }),
 
     TypeOrmModule.forRootAsync({
@@ -32,6 +34,7 @@ import { typeOrmConfig } from './config/typeorm.config';
     ModulesModule,
     LessonsModule,
     SeedersModule,
+    DonationsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

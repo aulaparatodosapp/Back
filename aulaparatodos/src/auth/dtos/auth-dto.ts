@@ -136,11 +136,10 @@ export class RegisterDto {
   @MinLength(8)
   password!: string;
 
-  @ValidateIf((_, value: unknown) => value !== undefined)
   @IsString()
   @IsNotEmpty()
   @MaxLength(100)
-  confirmPassword?: string;
+  confirmPassword!: string;
 
   @Allow()
   nombre?: unknown;
