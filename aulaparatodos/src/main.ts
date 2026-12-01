@@ -29,6 +29,7 @@ async function bootstrap() {
     .setTitle('Aula para Todos API')
     .setDescription('API REST de la plataforma educativa Aula para Todos')
     .setVersion('1.0')
+    .addBearerAuth()
     .build();
 
   const document = SwaggerModule.createDocument(app, config);

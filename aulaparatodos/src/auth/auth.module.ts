@@ -47,6 +47,13 @@ import { Session } from './session.entity';
         ),
     },
   ],
-  exports: [JwtAuthGuard, RolesGuard, JwtModule, TypeOrmModule, UsersModule],
+  exports: [
+    JwtAuthGuard,
+    RolesGuard,
+    JwtModule,
+    TypeOrmModule,
+    UsersModule,
+  ],
 })
 export class AuthModule {}
+
