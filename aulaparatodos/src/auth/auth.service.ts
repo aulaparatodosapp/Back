@@ -43,10 +43,7 @@ export class AuthService {
   ) {}
 
   async register(dto: RegisterDto) {
-    if (
-      dto.confirmPassword !== undefined &&
-      dto.password !== dto.confirmPassword
-    ) {
+    if (dto.password !== dto.confirmPassword) {
       throw new BadRequestException('Las contraseñas no coinciden');
     }
 
