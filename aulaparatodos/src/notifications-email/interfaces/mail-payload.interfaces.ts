@@ -17,6 +17,7 @@ donorName: string;
 amount: number;
 dateDonor: Date;
 paymentId: string;
+receiptUrl?: string;
 }
 
 export interface EnrollmentConfirmationPayload {

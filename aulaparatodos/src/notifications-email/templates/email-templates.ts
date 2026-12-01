@@ -37,6 +37,7 @@ export function donationReceiptTemplate(
     <p>Monto: $${payload.amount}</p>
     <p>Fecha: ${new Date(payload.dateDonor).toLocaleString('es-AR')}</p>
     <p>ID de pago: ${payload.paymentId}</p>
+    ${payload.receiptUrl ? `<p><a href="${payload.receiptUrl}">Ver comprobante</a></p>` : ''}
   `;
 }
 

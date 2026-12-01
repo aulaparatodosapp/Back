@@ -148,11 +148,21 @@ export class NotificationsEmailService {
 
   async sendDonationReceipt(
     email: string,
-    payload: DonationReceiptPayload,
+    payload: Partial<DonationReceiptPayload> & {
+      amount: number;
+      paymentId: string;
+    },
   ): Promise<BrevoSendEmailResponse | null> {
-    const html = donationReceiptTemplate(payload);
+    const fullPayload: DonationReceiptPayload = {
+      donorName: payload.donorName || 'Donante',
+      amount: payload.amount,
+      dateDonor: payload.dateDonor ?? new Date(),
+      paymentId: payload.paymentId,
+      receiptUrl: payload.receiptUrl,
+    };
+    const html = donationReceiptTemplate(fullPayload);
     return this.sendEmail(
-      { email, name: payload.donorName },
+      { email, name: fullPayload.donorName },
       'Comprobante de tu donación - Aula Para Todos',
       html,
     );
@@ -160,12 +170,22 @@ export class NotificationsEmailService {
 
   async sendEnrollmentConfirmation(
     email: string,
-    payload: EnrollmentConfirmationPayload,
+    payload: Partial<EnrollmentConfirmationPayload> & {
+      userName: string;
+      courseTitle: string;
+    },
   ): Promise<BrevoSendEmailResponse | null> {
-    const html = enrollmentConfirmationTemplate(payload);
+    const baseUrl = this.getFrontendBaseUrl();
+    const fullPayload: EnrollmentConfirmationPayload = {
+      userName: payload.userName,
+      courseTitle: payload.courseTitle,
+      enrollmentDate: payload.enrollmentDate ?? new Date(),
+      courseUrl: payload.courseUrl || `${baseUrl}/courses`,
+    };
+    const html = enrollmentConfirmationTemplate(fullPayload);
     return this.sendEmail(
-      { email, name: payload.userName },
-      `Inscripción confirmada: ${payload.courseTitle}`,
+      { email, name: fullPayload.userName },
+      `Inscripción confirmada: ${fullPayload.courseTitle}`,
       html,
     );
   }
@@ -184,12 +204,22 @@ export class NotificationsEmailService {
 
   async sendCourseApproved(
     email: string,
-    payload: CourseApprovedPayload,
+    payload: Partial<CourseApprovedPayload> & {
+      studentName: string;
+      courseTitle: string;
+    },
   ): Promise<BrevoSendEmailResponse | null> {
-    const html = courseApprovedTemplate(payload);
+    const fullPayload: CourseApprovedPayload = {
+      studentName: payload.studentName,
+      courseTitle: payload.courseTitle,
+      completionDate: payload.completionDate ?? new Date(),
+      finalScore: payload.finalScore,
+      certificateUrl: payload.certificateUrl,
+    };
+    const html = courseApprovedTemplate(fullPayload);
     return this.sendEmail(
-      { email, name: payload.studentName },
-      `¡Felicitaciones! Completaste ${payload.courseTitle}`,
+      { email, name: fullPayload.studentName },
+      `¡Felicitaciones! Completaste ${fullPayload.courseTitle}`,
       html,
     );
   }
