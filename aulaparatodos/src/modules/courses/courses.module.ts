@@ -11,11 +11,13 @@ import {
 import { CoursesService } from './courses.service';
 import { CoursesRepository } from './courses.repository';
 import { CategoriesModule } from '../categories/categories.module';
+import { AuthModule } from '../../auth/auth.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Course]),
     CategoriesModule,
+    AuthModule,
   ],
   controllers: [
     CoursesController,

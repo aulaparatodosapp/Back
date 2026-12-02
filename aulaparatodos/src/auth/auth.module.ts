@@ -43,6 +43,13 @@ import { Session } from './session.entity';
       useFactory: () => new OAuth2Client(),
     },
   ],
-  exports: [JwtAuthGuard, RolesGuard, JwtModule, TypeOrmModule, UsersModule],
+  exports: [
+    JwtAuthGuard,
+    RolesGuard,
+    JwtModule,
+    TypeOrmModule,
+    UsersModule,
+  ],
 })
 export class AuthModule {}
+
