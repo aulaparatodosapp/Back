@@ -51,12 +51,18 @@ export class CoursesRepository {
       });
     }
 
+    // Búsqueda por título y descripción sin distinguir acentos ni mayúsculas
     if (search?.trim()) {
       query.andWhere(
         new Brackets((qb) => {
-          qb.where('course.titulo ILIKE :search', {
-            search: `%${search.trim()}%`,
-          }).orWhere('course.descripcion ILIKE :search');
+          qb.where(
+            'unaccent(course.titulo) ILIKE unaccent(:search)',
+            {
+              search: `%${search.trim()}%`,
+            },
+          ).orWhere(
+            'unaccent(course.descripcion) ILIKE unaccent(:search)',
+          );
         }),
       );
     }
