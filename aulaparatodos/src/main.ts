@@ -6,11 +6,22 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
-  const frontendOrigin = process.env.FRONTEND_ORIGIN?.trim();
+  // Orígenes sin barra final: el navegador envía `Origin` de esa forma
+  const allowedOrigins = [
+    'https://front-aula-para-todos.vercel.app',
+    'http://localhost:3000',
+  ];
+  const frontendOrigin = process.env.FRONTEND_ORIGIN?.trim().replace(
+    /\/+$/,
+    '',
+  );
 
-  if (frontendOrigin) {
-    app.enableCors({ origin: frontendOrigin });
+  if (frontendOrigin && !allowedOrigins.includes(frontendOrigin)) {
+    allowedOrigins.push(frontendOrigin);
   }
+
+  // Métodos y headers (Content-Type, Authorization) usan los valores por defecto
+  app.enableCors({ origin: allowedOrigins, credentials: true });
 
   app.useGlobalPipes(
     new ValidationPipe({
