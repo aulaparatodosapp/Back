@@ -6,11 +6,15 @@ import { ModulesController } from './modules.controller';
 import { ModulesService } from './modules.service';
 import { ModulesRepository } from './modules.repository';
 import { CoursesModule } from '../courses/courses.module';
+import { AuthModule } from '../../auth/auth.module';
+import { CourseEnrollmentsModule } from '../../course-enrollments/course-enrollments.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([CourseModule]),
     CoursesModule,
+    AuthModule,
+    CourseEnrollmentsModule,
   ],
   controllers: [ModulesController],
   providers: [ModulesService, ModulesRepository],
