@@ -1,3 +1,4 @@
+
 import {
   Body,
   Controller,
@@ -25,6 +26,9 @@ import {
 } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth/jwt-auth.guard';
+import { RolesGuard } from '../../auth/guards/roles/roles.guard';
+import { Roles } from '../../auth/decorators/roles.decorator';
+import { UserRole } from '../../users/user.entity';
 import { ModuleAccessGuard } from '../../course-enrollments/guards/module-access.guard';
 import { ModuleAccessParam } from '../../course-enrollments/decorators/module-access-param.decorator';
 
@@ -57,11 +61,15 @@ export class LessonsController {
     private readonly lessonsService: LessonsService,
   ) {}
 
+  // ADMIN: Crear clase
   @Post('modules/:moduleId/lessons')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMINISTRADOR)
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Crear una clase dentro de un módulo',
     description:
-      'Operación administrativa. Permite crear clases estándar o Premium. La nueva clase debe ocupar la siguiente posición disponible dentro del módulo.',
+      'Operación exclusiva para usuarios administradores. Permite crear clases estándar o Premium. La nueva clase debe ocupar la siguiente posición disponible dentro del módulo.',
   })
   @ApiParam({
     name: 'moduleId',
@@ -77,6 +85,12 @@ export class LessonsController {
     schema: {
       example: adminLessonExample,
     },
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token requerido, inválido o sesión vencida',
+  })
+  @ApiForbiddenResponse({
+    description: 'No tienes permisos de administrador',
   })
   @ApiNotFoundResponse({
     description: 'Módulo no encontrado',
@@ -95,6 +109,7 @@ export class LessonsController {
     );
   }
 
+  // Listado público
   @Get('modules/:moduleId/lessons')
   @UseGuards(JwtAuthGuard, ModuleAccessGuard)
   @ModuleAccessParam({ paramName: 'moduleId', type: 'module' })
@@ -136,6 +151,7 @@ export class LessonsController {
     return await this.lessonsService.findByModule(moduleId);
   }
 
+  // Detalle público
   @Get('lessons/:id')
   @UseGuards(JwtAuthGuard, ModuleAccessGuard)
   @ModuleAccessParam({ paramName: 'id', type: 'lesson' })
@@ -177,11 +193,15 @@ export class LessonsController {
     return await this.lessonsService.findOne(id);
   }
 
+  // ADMIN: Actualizar clase
   @Patch('lessons/:id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMINISTRADOR)
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Actualizar una clase',
     description:
-      'Operación administrativa. Permite actualizar el título, descripción, contenido, video, clasificación Premium y posición de una clase. Si se modifica el orden, las demás clases se reorganizan automáticamente.',
+      'Operación exclusiva para usuarios administradores. Permite actualizar el título, descripción, contenido, video, clasificación Premium y posición de una clase. Si se modifica el orden, las demás clases se reorganizan automáticamente.',
   })
   @ApiParam({
     name: 'id',
@@ -197,6 +217,12 @@ export class LessonsController {
     schema: {
       example: adminLessonExample,
     },
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token requerido, inválido o sesión vencida',
+  })
+  @ApiForbiddenResponse({
+    description: 'No tienes permisos de administrador',
   })
   @ApiNotFoundResponse({
     description: 'Clase no encontrada',
@@ -215,11 +241,15 @@ export class LessonsController {
     );
   }
 
+  // ADMIN: Eliminar clase
   @Delete('lessons/:id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMINISTRADOR)
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Eliminar una clase',
     description:
-      'Operación administrativa. Elimina una clase y reorganiza automáticamente las posiciones de las clases restantes dentro del módulo.',
+      'Operación exclusiva para usuarios administradores. Elimina una clase y reorganiza automáticamente las posiciones de las clases restantes dentro del módulo.',
   })
   @ApiParam({
     name: 'id',
@@ -237,6 +267,12 @@ export class LessonsController {
       },
     },
   })
+  @ApiUnauthorizedResponse({
+    description: 'Token requerido, inválido o sesión vencida',
+  })
+  @ApiForbiddenResponse({
+    description: 'No tienes permisos de administrador',
+  })
   @ApiNotFoundResponse({
     description: 'Clase no encontrada',
   })
@@ -249,3 +285,89 @@ export class LessonsController {
     return await this.lessonsService.remove(id);
   }
 }
+
+@ApiTags('Admin - Lessons')
+@ApiBearerAuth()
+@ApiUnauthorizedResponse({
+  description: 'Token requerido, inválido o sesión vencida',
+})
+@ApiForbiddenResponse({
+  description: 'No tienes permisos de administrador',
+})
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(UserRole.ADMINISTRADOR)
+@Controller('admin')
+export class AdminLessonsController {
+  constructor(
+    private readonly lessonsService: LessonsService,
+  ) {}
+
+  // ADMIN: Listar todas las clases de un módulo
+  @Get('modules/:moduleId/lessons')
+  @ApiOperation({
+    summary: 'Obtener todas las clases de un módulo',
+    description:
+      'Operación exclusiva para usuarios administradores. Permite consultar las clases de un módulo perteneciente a un curso activo o inactivo, incluyendo contenido educativo y URL del video.',
+  })
+  @ApiParam({
+    name: 'moduleId',
+    description: 'UUID del módulo educativo',
+    schema: {
+      type: 'string',
+      format: 'uuid',
+    },
+  })
+  @ApiOkResponse({
+    description: 'Listado de clases obtenido correctamente',
+    schema: {
+      example: [adminLessonExample],
+    },
+  })
+  @ApiNotFoundResponse({
+    description: 'Módulo no encontrado',
+  })
+  @ApiBadRequestResponse({
+    description: 'UUID del módulo inválido',
+  })
+  async findByModuleAdmin(
+    @Param('moduleId', ParseUUIDPipe) moduleId: string,
+  ) {
+    return await this.lessonsService.findByModuleAdmin(
+      moduleId,
+    );
+  }
+
+  // ADMIN: Consultar cualquier clase
+  @Get('lessons/:id')
+  @ApiOperation({
+    summary: 'Obtener el detalle completo de una clase',
+    description:
+      'Operación exclusiva para usuarios administradores. Permite consultar una clase independientemente del estado del curso, incluyendo contenido educativo y URL del video.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID de la clase',
+    schema: {
+      type: 'string',
+      format: 'uuid',
+    },
+  })
+  @ApiOkResponse({
+    description: 'Clase encontrada correctamente',
+    schema: {
+      example: adminLessonExample,
+    },
+  })
+  @ApiNotFoundResponse({
+    description: 'Clase no encontrada',
+  })
+  @ApiBadRequestResponse({
+    description: 'UUID de la clase inválido',
+  })
+  async findOneAdmin(
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return await this.lessonsService.findOneAdmin(id);
+  }
+}
+

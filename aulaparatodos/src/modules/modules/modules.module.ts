@@ -2,7 +2,12 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { CourseModule } from './entities/course-module.entity';
-import { ModulesController } from './modules.controller';
+
+import {
+  ModulesController,
+  AdminModulesController,
+} from './modules.controller';
+
 import { ModulesService } from './modules.service';
 import { ModulesRepository } from './modules.repository';
 import { CoursesModule } from '../courses/courses.module';
@@ -16,7 +21,10 @@ import { CourseEnrollmentsModule } from '../../course-enrollments/course-enrollm
     AuthModule,
     CourseEnrollmentsModule,
   ],
-  controllers: [ModulesController],
+  controllers: [
+    ModulesController,
+    AdminModulesController,
+  ],
   providers: [ModulesService, ModulesRepository],
   exports: [ModulesService],
 })

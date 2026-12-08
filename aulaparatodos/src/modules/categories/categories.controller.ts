@@ -1,3 +1,4 @@
+
 import {
   Controller,
   Get,
@@ -7,6 +8,7 @@ import {
   Body,
   Param,
   ParseUUIDPipe,
+  UseGuards,
 } from '@nestjs/common';
 
 import {
@@ -17,7 +19,15 @@ import {
   ApiResponse,
   ApiOkResponse,
   ApiCreatedResponse,
+  ApiBearerAuth,
+  ApiUnauthorizedResponse,
+  ApiForbiddenResponse,
 } from '@nestjs/swagger';
+
+import { JwtAuthGuard } from '../../auth/guards/jwt-auth/jwt-auth.guard';
+import { RolesGuard } from '../../auth/guards/roles/roles.guard';
+import { Roles } from '../../auth/decorators/roles.decorator';
+import { UserRole } from '../../users/user.entity';
 
 import { CategoriesService } from './categories.service';
 import { Category } from './entities/category.entity';
@@ -77,13 +87,24 @@ export class CategoriesController {
   }
 
   @Post()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMINISTRADOR)
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Crear una categoría',
+    description:
+      'Operación exclusiva para usuarios administradores.',
   })
   @ApiBody({ type: CreateCategoryDto })
   @ApiCreatedResponse({
     description: 'Categoría creada correctamente',
     type: Category,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token requerido, inválido o sesión vencida',
+  })
+  @ApiForbiddenResponse({
+    description: 'No tienes permisos de administrador',
   })
   @ApiResponse({
     status: 400,
@@ -100,8 +121,13 @@ export class CategoriesController {
   }
 
   @Patch(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMINISTRADOR)
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Actualizar una categoría',
+    description:
+      'Operación exclusiva para usuarios administradores.',
   })
   @ApiParam({
     name: 'id',
@@ -113,6 +139,12 @@ export class CategoriesController {
   @ApiOkResponse({
     description: 'Categoría actualizada correctamente',
     type: Category,
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token requerido, inválido o sesión vencida',
+  })
+  @ApiForbiddenResponse({
+    description: 'No tienes permisos de administrador',
   })
   @ApiResponse({
     status: 400,
@@ -134,10 +166,13 @@ export class CategoriesController {
   }
 
   @Delete(':id')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMINISTRADOR)
+  @ApiBearerAuth()
   @ApiOperation({
     summary: 'Eliminar una categoría',
     description:
-      'Elimina físicamente una categoría. La operación puede fallar si existen cursos asociados.',
+      'Operación exclusiva para usuarios administradores. Elimina físicamente una categoría. Puede fallar si existen cursos asociados.',
   })
   @ApiParam({
     name: 'id',
@@ -153,6 +188,12 @@ export class CategoriesController {
       },
     },
   })
+  @ApiUnauthorizedResponse({
+    description: 'Token requerido, inválido o sesión vencida',
+  })
+  @ApiForbiddenResponse({
+    description: 'No tienes permisos de administrador',
+  })
   @ApiResponse({
     status: 400,
     description: 'UUID inválido',
@@ -167,4 +208,5 @@ export class CategoriesController {
     return this.categoriesService.remove(id);
   }
 }
+
 

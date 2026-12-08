@@ -9,6 +9,7 @@ import { Course } from '../modules/courses/entities/course.entity';
 import { CourseModule } from '../modules/modules/entities/course-module.entity';
 import { Lesson } from '../modules/lessons/entities/lesson.entity';
 import { User } from '../users/user.entity';
+import { Session } from '../auth/session.entity';
 import { CourseEnrollment } from '../course-enrollments/entities/course-enrollment.entity';
 import { ModuleAccess } from '../course-enrollments/entities/module-access.entity';
 
@@ -25,6 +26,7 @@ export default new DataSource({
     CourseModule,
     Lesson,
     User,
+    Session,
     CourseEnrollment,
     ModuleAccess,
   ],

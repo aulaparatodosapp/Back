@@ -6,11 +6,28 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
-  const frontendOrigin = process.env.FRONTEND_ORIGIN?.trim();
+  // Orígenes sin barra final: el navegador envía `Origin` de esa forma
+  const allowedOrigins: (string | RegExp)[] = [
+    'https://front-aula-para-todos.vercel.app',
+    // URLs de preview del proyecto en Vercel
+    /^https:\/\/front-aula-para-todos-[a-z0-9-]+-aula-para-todos\.vercel\.app$/,
+    'http://localhost:3000',
+  ];
+  const frontendOrigin = process.env.FRONTEND_ORIGIN?.trim().replace(
+    /\/+$/,
+    '',
+  );
 
-  if (frontendOrigin) {
-    app.enableCors({ origin: frontendOrigin });
+  if (frontendOrigin && !allowedOrigins.includes(frontendOrigin)) {
+    allowedOrigins.push(frontendOrigin);
   }
+
+  app.enableCors({
+    origin: allowedOrigins,
+    credentials: true,
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  });
 
   app.useGlobalPipes(
     new ValidationPipe({
@@ -24,11 +41,19 @@ async function bootstrap() {
     .setTitle('Aula para Todos API')
     .setDescription('API REST de la plataforma educativa Aula para Todos')
     .setVersion('1.0')
+    .addBearerAuth()
     .build();
 
   const document = SwaggerModule.createDocument(app, config);
 
-  SwaggerModule.setup('api', app, document);
+  // Mismo emoji que usa el logo del frontend, embebido para no servir archivos.
+  // El SVG usa comillas dobles: Swagger encierra la URL entre comillas simples.
+  const faviconSvg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text x="50" y="52" font-size="85" text-anchor="middle" dominant-baseline="central">🎓</text></svg>';
+
+  SwaggerModule.setup('api', app, document, {
+    customfavIcon: `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`,
+  });
 
   await app.listen(process.env.PORT ?? 3000);
 }
