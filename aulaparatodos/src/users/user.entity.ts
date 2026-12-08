@@ -1,8 +1,8 @@
 import { Column, Entity, PrimaryGeneratedColumn } from 'typeorm';
 
 export enum UserRole {
-  ALUMNO = 'alumno',
-  ADMINISTRADOR = 'administrador',
+  ALUMNO = 'student',
+  ADMINISTRADOR = 'admin',
 }
 
 @Entity('users')

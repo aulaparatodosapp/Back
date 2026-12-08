@@ -35,6 +35,7 @@ export class LessonsService {
     });
   }
 
+  // Listado público
   async findByModule(moduleId: string) {
     await this.modulesService.findOne(moduleId);
 
@@ -46,6 +47,18 @@ export class LessonsService {
     );
   }
 
+  // Listado administrativo
+  async findByModuleAdmin(
+    moduleId: string,
+  ): Promise<Lesson[]> {
+    await this.modulesService.findOneAdmin(moduleId);
+
+    return await this.lessonsRepository.findByModule(
+      moduleId,
+    );
+  }
+
+  // Detalle público
   async findOne(id: string) {
     const lesson =
       await this.lessonsRepository.findOne(id);
@@ -59,6 +72,7 @@ export class LessonsService {
     return this.toPublicLesson(lesson);
   }
 
+  // Detalle administrativo
   async findOneAdmin(id: string): Promise<Lesson> {
     const lesson =
       await this.lessonsRepository.findOne(id);

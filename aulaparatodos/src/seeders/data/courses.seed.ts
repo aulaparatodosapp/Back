@@ -1,7 +1,9 @@
 import { CourseModality } from '../../common/course-modality.enum';
+import { CourseLevel } from '../../common/course-level.enum';
 
 interface CourseSeed {
   titulo: string;
+  nivel: CourseLevel;
   descripcion: string;
   descripcionDetallada: string;
   imagenUrl: string | null;
@@ -16,6 +18,7 @@ interface CourseSeed {
 export const coursesSeed: CourseSeed[] = [
   {
     titulo: 'Introducción a la informática',
+    nivel: CourseLevel.BASICO,
     descripcion:
       'Aprende los fundamentos de la informática y el uso básico de una computadora.',
     descripcionDetallada:
@@ -37,6 +40,7 @@ export const coursesSeed: CourseSeed[] = [
   },
   {
     titulo: 'Herramientas de oficina',
+    nivel: CourseLevel.BASICO,
     descripcion:
       'Aprende a utilizar las principales herramientas de oficina y productividad.',
     descripcionDetallada:
@@ -53,10 +57,11 @@ export const coursesSeed: CourseSeed[] = [
     duracionHoras: 25,
     modalidad: CourseModality.VIRTUAL,
     cuposDisponibles: 5,
-    categoriaNombre: 'Ofimática y productividad digital',
+    categoriaNombre: 'Ofimática y productividad',
   },
   {
     titulo: 'Internet y seguridad digital',
+    nivel: CourseLevel.BASICO,
     descripcion:
       'Aprende a navegar por internet de manera segura y responsable.',
     descripcionDetallada:
@@ -78,6 +83,7 @@ export const coursesSeed: CourseSeed[] = [
   },
   {
     titulo: 'Herramientas digitales',
+    nivel: CourseLevel.INTERMEDIO,
     descripcion:
       'Desarrolla habilidades para utilizar herramientas digitales en diferentes ámbitos.',
     descripcionDetallada:
@@ -99,6 +105,7 @@ export const coursesSeed: CourseSeed[] = [
   },
   {
     titulo: 'Diseño digital',
+    nivel: CourseLevel.INTERMEDIO,
     descripcion:
       'Aprende los fundamentos del diseño y la creación de contenidos digitales.',
     descripcionDetallada:
@@ -120,6 +127,7 @@ export const coursesSeed: CourseSeed[] = [
   },
   {
     titulo: 'Introducción a la programación',
+    nivel: CourseLevel.INTERMEDIO,
     descripcion:
       'Aprende los conceptos fundamentales de la programación.',
     descripcionDetallada:
@@ -138,10 +146,11 @@ export const coursesSeed: CourseSeed[] = [
     duracionHoras: 40,
     modalidad: CourseModality.VIRTUAL,
     cuposDisponibles: 5,
-    categoriaNombre: 'Programación y desarrollo web',
+    categoriaNombre: 'Programación',
   },
   {
     titulo: 'Desarrollo web',
+    nivel: CourseLevel.AVANZADO,
     descripcion:
       'Aprende a crear sitios y aplicaciones web.',
     descripcionDetallada:
@@ -160,10 +169,11 @@ export const coursesSeed: CourseSeed[] = [
     duracionHoras: 60,
     modalidad: CourseModality.VIRTUAL,
     cuposDisponibles: 5,
-    categoriaNombre: 'Programación y desarrollo web',
+    categoriaNombre: 'Programación',
   },
   {
     titulo: 'Análisis de datos',
+    nivel: CourseLevel.AVANZADO,
     descripcion:
       'Aprende a procesar, interpretar y visualizar datos.',
     descripcionDetallada:
@@ -186,6 +196,7 @@ export const coursesSeed: CourseSeed[] = [
   },
   {
     titulo: 'Desarrollo de proyectos digitales',
+    nivel: CourseLevel.AVANZADO,
     descripcion:
       'Aprende a planificar y desarrollar proyectos tecnológicos.',
     descripcionDetallada:
@@ -204,6 +215,6 @@ export const coursesSeed: CourseSeed[] = [
     duracionHoras: 60,
     modalidad: CourseModality.VIRTUAL,
     cuposDisponibles: 5,
-    categoriaNombre: 'Tecnología y proyectos digitales',
+    categoriaNombre: 'Tecnología',
   },
 ];
