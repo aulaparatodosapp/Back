@@ -7,8 +7,10 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
   // Orígenes sin barra final: el navegador envía `Origin` de esa forma
-  const allowedOrigins = [
+  const allowedOrigins: (string | RegExp)[] = [
     'https://front-aula-para-todos.vercel.app',
+    // URLs de preview del proyecto en Vercel
+    /^https:\/\/front-aula-para-todos-[a-z0-9-]+-aula-para-todos\.vercel\.app$/,
     'http://localhost:3000',
   ];
   const frontendOrigin = process.env.FRONTEND_ORIGIN?.trim().replace(
@@ -20,8 +22,12 @@ async function bootstrap() {
     allowedOrigins.push(frontendOrigin);
   }
 
-  // Métodos y headers (Content-Type, Authorization) usan los valores por defecto
-  app.enableCors({ origin: allowedOrigins, credentials: true });
+  app.enableCors({
+    origin: allowedOrigins,
+    credentials: true,
+    methods: ['GET', 'HEAD', 'PUT', 'PATCH', 'POST', 'DELETE', 'OPTIONS'],
+    allowedHeaders: ['Content-Type', 'Authorization'],
+  });
 
   app.useGlobalPipes(
     new ValidationPipe({
