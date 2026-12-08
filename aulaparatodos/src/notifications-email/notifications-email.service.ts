@@ -2,9 +2,14 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   AssessmentApprovedPayload,
+  BrevoEmailAttachment,
   CourseApprovedPayload,
+  CourseCompletedPayload,
   DonationReceiptPayload,
   EnrollmentConfirmationPayload,
+  EnrollmentNotificationStatus,
+  EnrollmentReceivedPayload,
+  EnrollmentStatusUpdatedPayload,
   LoginAlertPayload,
   UserRegisterNotificationPayload,
 } from './interfaces/mail-payload.interfaces';
@@ -13,6 +18,8 @@ import {
   courseApprovedTemplate,
   donationReceiptTemplate,
   enrollmentConfirmationTemplate,
+  enrollmentReceivedTemplate,
+  enrollmentStatusUpdatedTemplate,
   loginAlertTemplate,
   userRegisterTemplate,
 } from './templates/email-templates';
@@ -56,10 +63,22 @@ export class NotificationsEmailService {
     return { email, name };
   }
 
+  private buildSafeFileSlug(value: string): string {
+    return (
+      value
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/(^-|-$)/g, '') || 'curso'
+    );
+  }
+
   private async sendEmail(
     to: { email: string; name?: string },
     subject: string,
     htmlContent: string,
+    attachments?: BrevoEmailAttachment[],
   ): Promise<BrevoSendEmailResponse | null> {
     const apiKey: string | undefined = this.configService.get('BREVO_API_KEY');
     if (!apiKey) {
@@ -75,6 +94,19 @@ export class NotificationsEmailService {
     }
 
     try {
+      const requestBody: Record<string, unknown> = {
+        sender,
+        to: [
+          to.name ? { email: to.email, name: to.name } : { email: to.email },
+        ],
+        subject,
+        htmlContent,
+      };
+
+      if (attachments && attachments.length > 0) {
+        requestBody.attachment = attachments;
+      }
+
       const response = await fetch(this.brevoApiUrl, {
         method: 'POST',
         headers: {
@@ -82,14 +114,7 @@ export class NotificationsEmailService {
           'Content-Type': 'application/json',
           Accept: 'application/json',
         },
-        body: JSON.stringify({
-          sender,
-          to: [
-            to.name ? { email: to.email, name: to.name } : { email: to.email },
-          ],
-          subject,
-          htmlContent,
-        }),
+        body: JSON.stringify(requestBody),
       });
 
       if (!response.ok) {
@@ -193,6 +218,61 @@ export class NotificationsEmailService {
     );
   }
 
+  async sendEnrollmentReceived(
+    email: string,
+    payload: Partial<EnrollmentReceivedPayload> & {
+      userName: string;
+      courseTitle: string;
+    },
+  ): Promise<BrevoSendEmailResponse | null> {
+    const baseUrl = this.getFrontendBaseUrl();
+    const fullPayload: EnrollmentReceivedPayload = {
+      userName: payload.userName,
+      courseTitle: payload.courseTitle,
+      status: payload.status || 'pending',
+      enrollmentDate: payload.enrollmentDate ?? new Date(),
+      courseUrl: payload.courseUrl || `${baseUrl}/courses`,
+      moduleTitle: payload.moduleTitle,
+    };
+    const html = enrollmentReceivedTemplate(fullPayload);
+    return this.sendEmail(
+      { email, name: fullPayload.userName },
+      `Solicitud de inscripción recibida: ${fullPayload.courseTitle}`,
+      html,
+    );
+  }
+
+  async sendEnrollmentStatusUpdated(
+    email: string,
+    payload: Partial<EnrollmentStatusUpdatedPayload> & {
+      userName: string;
+      courseTitle: string;
+      status: EnrollmentNotificationStatus;
+    },
+  ): Promise<BrevoSendEmailResponse | null> {
+    const baseUrl = this.getFrontendBaseUrl();
+    const fullPayload: EnrollmentStatusUpdatedPayload = {
+      userName: payload.userName,
+      courseTitle: payload.courseTitle,
+      status: payload.status,
+      previousStatus: payload.previousStatus,
+      moduleTitle: payload.moduleTitle,
+      updatedAt: payload.updatedAt ?? new Date(),
+      adminNote: payload.adminNote,
+      courseUrl: payload.courseUrl || `${baseUrl}/courses`,
+    };
+    const html = enrollmentStatusUpdatedTemplate(fullPayload);
+    const subjectScope = fullPayload.moduleTitle
+      ? `${fullPayload.moduleTitle} - ${fullPayload.courseTitle}`
+      : fullPayload.courseTitle;
+
+    return this.sendEmail(
+      { email, name: fullPayload.userName },
+      `Actualización de tu solicitud: ${subjectScope}`,
+      html,
+    );
+  }
+
   async sendAssessmentApproved(
     email: string,
     payload: AssessmentApprovedPayload,
@@ -217,13 +297,41 @@ export class NotificationsEmailService {
       courseTitle: payload.courseTitle,
       completionDate: payload.completionDate ?? new Date(),
       finalScore: payload.finalScore,
+      certificateCode: payload.certificateCode,
       certificateUrl: payload.certificateUrl,
+      certificateDownloadUrl: payload.certificateDownloadUrl,
+      certificatePdfBase64: payload.certificatePdfBase64,
+      certificateFileName: payload.certificateFileName,
     };
+
+    const attachments: BrevoEmailAttachment[] | undefined =
+      fullPayload.certificatePdfBase64
+        ? [
+            {
+              name:
+                fullPayload.certificateFileName ||
+                `certificado-${this.buildSafeFileSlug(fullPayload.courseTitle)}.pdf`,
+              content: fullPayload.certificatePdfBase64,
+            },
+          ]
+        : undefined;
+
     const html = courseApprovedTemplate(fullPayload);
     return this.sendEmail(
       { email, name: fullPayload.studentName },
       `¡Felicitaciones! Completaste ${fullPayload.courseTitle}`,
       html,
+      attachments,
     );
+  }
+
+  async sendCourseCompleted(
+    email: string,
+    payload: Partial<CourseCompletedPayload> & {
+      studentName: string;
+      courseTitle: string;
+    },
+  ): Promise<BrevoSendEmailResponse | null> {
+    return this.sendCourseApproved(email, payload);
   }
 }

@@ -3,9 +3,23 @@ import {
   CourseApprovedPayload,
   DonationReceiptPayload,
   EnrollmentConfirmationPayload,
+  EnrollmentNotificationStatus,
+  EnrollmentReceivedPayload,
+  EnrollmentStatusUpdatedPayload,
   LoginAlertPayload,
   UserRegisterNotificationPayload,
 } from '../interfaces/mail-payload.interfaces';
+
+const STATUS_LABELS: Record<string, string> = {
+  pending: 'Pendiente de aprobación',
+  approved: 'Aprobada',
+  rejected: 'Rechazada',
+  canceled: 'Cancelada',
+};
+
+function formatEnrollmentStatus(status: EnrollmentNotificationStatus): string {
+  return STATUS_LABELS[status.toLowerCase()] ?? status;
+}
 
 export function loginAlertTemplate(payload: LoginAlertPayload): string {
   return `
@@ -52,6 +66,59 @@ export function enrollmentConfirmationTemplate(
   `;
 }
 
+export function enrollmentReceivedTemplate(
+  payload: EnrollmentReceivedPayload,
+): string {
+  const statusLabel = formatEnrollmentStatus(payload.status);
+  const scopeText = payload.moduleTitle
+    ? `al módulo "${payload.moduleTitle}" del curso "${payload.courseTitle}"`
+    : `al curso "${payload.courseTitle}"`;
+
+  return `
+    <h2>Recibimos tu solicitud de inscripción</h2>
+    <p>Hola ${payload.userName}, recibimos correctamente tu inscripción ${scopeText}.</p>
+    <p><strong>Estado actual:</strong> ${statusLabel}</p>
+    <p>Fecha de solicitud: ${new Date(payload.enrollmentDate).toLocaleString('es-AR')}</p>
+    <p>Te notificaremos por correo en cuanto un administrador revise y actualice el estado de tu solicitud.</p>
+    <p><a href="${payload.courseUrl}">Ver detalle del curso</a></p>
+  `;
+}
+
+export function enrollmentStatusUpdatedTemplate(
+  payload: EnrollmentStatusUpdatedPayload,
+): string {
+  const newStatusLabel = formatEnrollmentStatus(payload.status);
+  const previousStatusLabel = payload.previousStatus
+    ? formatEnrollmentStatus(payload.previousStatus)
+    : null;
+  const scopeText = payload.moduleTitle
+    ? `para el módulo "${payload.moduleTitle}" del curso "${payload.courseTitle}"`
+    : `para el curso "${payload.courseTitle}"`;
+
+  let statusGuidance =
+    'Puedes revisar el estado actualizado desde tu panel de cursos.';
+  if (payload.status.toLowerCase() === 'approved') {
+    statusGuidance =
+      '¡Buenas noticias! Tu acceso ya fue habilitado y puedes ingresar al contenido.';
+  } else if (payload.status.toLowerCase() === 'rejected') {
+    statusGuidance =
+      'En esta oportunidad tu solicitud no fue aprobada. Si tienes dudas, puedes contactar a nuestro equipo.';
+  } else if (payload.status.toLowerCase() === 'canceled') {
+    statusGuidance = 'Tu inscripción fue marcada como cancelada.';
+  }
+
+  return `
+    <h2>Actualización del estado de tu solicitud</h2>
+    <p>Hola ${payload.userName}, un administrador actualizó el estado de tu solicitud ${scopeText}.</p>
+    ${previousStatusLabel ? `<p><strong>Estado anterior:</strong> ${previousStatusLabel}</p>` : ''}
+    <p><strong>Nuevo estado:</strong> ${newStatusLabel}</p>
+    <p>Fecha de actualización: ${new Date(payload.updatedAt).toLocaleString('es-AR')}</p>
+    ${payload.adminNote ? `<p><strong>Observaciones:</strong> ${payload.adminNote}</p>` : ''}
+    <p>${statusGuidance}</p>
+    <p><a href="${payload.courseUrl}">Ir al curso</a></p>
+  `;
+}
+
 export function assessmentApprovedTemplate(
   payload: AssessmentApprovedPayload,
 ): string {
@@ -64,11 +131,16 @@ export function assessmentApprovedTemplate(
 }
 
 export function courseApprovedTemplate(payload: CourseApprovedPayload): string {
+  const downloadUrl = payload.certificateDownloadUrl || payload.certificateUrl;
+
   return `
-    <h2>¡Curso aprobado!</h2>
-    <p>Felicitaciones ${payload.studentName}, completaste el curso "${payload.courseTitle}".</p>
+    <h2>¡Felicitaciones! Completaste el curso</h2>
+    <p>Hola ${payload.studentName}, completaste y aprobaste satisfactoriamente el curso "${payload.courseTitle}".</p>
     <p>Fecha de finalización: ${new Date(payload.completionDate).toLocaleString('es-AR')}</p>
-    ${payload.finalScore !== undefined ? `<p>Nota final: ${payload.finalScore}</p>` : ''}
-    ${payload.certificateUrl ? `<p><a href="${payload.certificateUrl}">Ver certificado</a></p>` : ''}
+    ${payload.finalScore !== undefined ? `<p><strong>Nota final:</strong> ${payload.finalScore}</p>` : ''}
+    ${payload.certificateCode ? `<p><strong>Código de verificación del certificado:</strong> ${payload.certificateCode}</p>` : ''}
+    ${payload.certificatePdfBase64 ? '<p>Adjuntamos tu certificado oficial en formato PDF a este correo.</p>' : ''}
+    ${downloadUrl ? `<p><a href="${downloadUrl}">Descargar certificado</a></p>` : ''}
+    ${payload.certificateUrl && payload.certificateDownloadUrl && payload.certificateUrl !== payload.certificateDownloadUrl ? `<p><a href="${payload.certificateUrl}">Ver certificado en la plataforma</a></p>` : ''}
   `;
 }
