@@ -46,7 +46,14 @@ async function bootstrap() {
 
   const document = SwaggerModule.createDocument(app, config);
 
-  SwaggerModule.setup('api', app, document);
+  // Mismo emoji que usa el logo del frontend, embebido para no servir archivos.
+  // El SVG usa comillas dobles: Swagger encierra la URL entre comillas simples.
+  const faviconSvg =
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><text x="50" y="52" font-size="85" text-anchor="middle" dominant-baseline="central">🎓</text></svg>';
+
+  SwaggerModule.setup('api', app, document, {
+    customfavIcon: `data:image/svg+xml,${encodeURIComponent(faviconSvg)}`,
+  });
 
   await app.listen(process.env.PORT ?? 3000);
 }
