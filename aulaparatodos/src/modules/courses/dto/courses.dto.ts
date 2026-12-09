@@ -15,7 +15,6 @@ import {
   IsOptional,
   Max,
   IsArray,
-  IsUrl,
   ValidateIf,
   IsBoolean,
 } from 'class-validator';
@@ -50,18 +49,6 @@ export class CreateCourseDto {
   @IsString()
   @IsNotEmpty()
   descripcionDetallada?: string | null;
-
-  @ApiPropertyOptional({
-    description: 'URL de la imagen de portada',
-    example: 'https://example.com/informatica.jpg',
-    maxLength: 500,
-    nullable: true,
-  })
-  @IsOptional()
-  @IsString()
-  @IsUrl()
-  @MaxLength(500)
-  imagenUrl?: string | null;
 
   @ApiProperty({
     description: 'Nivel de dificultad del curso',

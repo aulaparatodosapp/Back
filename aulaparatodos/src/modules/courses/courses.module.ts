@@ -12,12 +12,14 @@ import { CoursesService } from './courses.service';
 import { CoursesRepository } from './courses.repository';
 import { CategoriesModule } from '../categories/categories.module';
 import { AuthModule } from '../../auth/auth.module';
+import { CloudinaryModule } from '../cloudinary/cloudinary.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Course]),
     CategoriesModule,
     AuthModule,
+    CloudinaryModule,
   ],
   controllers: [
     CoursesController,
