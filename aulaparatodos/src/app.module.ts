@@ -13,6 +13,7 @@ import { SeedersModule } from './seeders/seeders.module';
 import { DonationsModule } from './donations/donations.module';
 import { NotificationsEmailModule } from './notifications-email/notifications-email.module';
 import { typeOrmConfig } from './config/typeorm.config';
+import { CourseEnrollmentsModule } from './course-enrollments/course-enrollments.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { typeOrmConfig } from './config/typeorm.config';
     SeedersModule,
     DonationsModule,
     NotificationsEmailModule,
+    CourseEnrollmentsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
