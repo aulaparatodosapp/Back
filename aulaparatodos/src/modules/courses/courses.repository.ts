@@ -1,10 +1,28 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, Brackets } from 'typeorm';
+import { Repository, Brackets, IsNull } from 'typeorm';
 
 import { Course } from './entities/course.entity';
 import { CourseModality } from '../../common/course-modality.enum';
 import { CourseLevel } from '../../common/course-level.enum';
+
+// Campos permitidos en una actualización habitual del curso
+export type CourseUpdateData = Partial<
+  Pick<
+    Course,
+    | 'titulo'
+    | 'descripcion'
+    | 'descripcionDetallada'
+    | 'nivel'
+    | 'objetivos'
+    | 'requisitos'
+    | 'duracionHoras'
+    | 'modalidad'
+    | 'cuposDisponibles'
+    | 'category'
+    | 'activo'
+  >
+>;
 
 @Injectable()
 export class CoursesRepository {
@@ -88,12 +106,42 @@ export class CoursesRepository {
   // Crear curso
   async create(courseData: Partial<Course>): Promise<Course> {
     const course = this.repository.create(courseData);
+
     return this.repository.save(course);
   }
 
-  // Actualizar curso
-  async update(course: Course): Promise<Course> {
-    return await this.repository.save(course);
+  // Actualizar únicamente los campos permitidos del curso
+  async update(
+    id: string,
+    courseData: CourseUpdateData,
+  ): Promise<boolean> {
+    const result = await this.repository.update(
+      { id },
+      courseData,
+    );
+
+    return result.affected === 1;
+  }
+
+  // Actualizar únicamente los datos de la imagen
+  async updateImage(
+    id: string,
+    imagenUrl: string | null,
+    imagenPublicId: string | null,
+    previousPublicId: string | null,
+  ): Promise<boolean> {
+    const result = await this.repository.update(
+      {
+        id,
+        imagenPublicId: previousPublicId ?? IsNull(),
+      },
+      {
+        imagenUrl,
+        imagenPublicId,
+      },
+    );
+
+    return result.affected === 1;
   }
 }
 

@@ -1,15 +1,24 @@
-
 import {
   Controller,
   Get,
   Post,
   Patch,
+  Delete,
   Body,
   Param,
   Query,
   ParseUUIDPipe,
   UseGuards,
+  UseInterceptors,
+  UploadedFile,
+  ParseFilePipe,
+  MaxFileSizeValidator,
+  FileTypeValidator,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
+
+import { FileInterceptor } from '@nestjs/platform-express';
 
 import {
   ApiTags,
@@ -22,6 +31,7 @@ import {
   ApiBearerAuth,
   ApiUnauthorizedResponse,
   ApiForbiddenResponse,
+  ApiConsumes,
 } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth/jwt-auth.guard';
@@ -37,8 +47,10 @@ import {
   UpdateCourseDto,
   FilterCoursesDto,
   FilterAdminCoursesDto,
-  UpdateCourseStatusDto,
+  UpdateCourseActiveStatusDto,
 } from './dto/courses.dto';
+
+const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
 @ApiTags('Courses')
 @Controller('courses')
@@ -104,7 +116,7 @@ export class CoursesController {
   @ApiOperation({
     summary: 'Crear un curso',
     description:
-      'Operación exclusiva para usuarios administradores. Permite crear un curso inactivo asociado a una categoría existente y asignarle un nivel básico, intermedio o avanzado.',
+      'Operación exclusiva para usuarios administradores. Permite crear un curso inactivo asociado a una categoría existente y asignarle un nivel básico, intermedio o avanzado. La imagen se carga mediante el endpoint administrativo de imágenes.',
   })
   @ApiBody({ type: CreateCourseDto })
   @ApiCreatedResponse({
@@ -139,7 +151,7 @@ export class CoursesController {
   @ApiOperation({
     summary: 'Actualizar un curso',
     description:
-      'Operación exclusiva para usuarios administradores. Permite modificar parcialmente los datos de un curso activo o inactivo, incluyendo su nivel.',
+      'Operación exclusiva para usuarios administradores. Permite modificar parcialmente los datos de un curso activo o inactivo, incluyendo su nivel. La imagen se gestiona mediante los endpoints administrativos de imágenes.',
   })
   @ApiParam({
     name: 'id',
@@ -189,7 +201,7 @@ export class CoursesController {
     type: String,
     format: 'uuid',
   })
-  @ApiBody({ type: UpdateCourseStatusDto })
+  @ApiBody({ type: UpdateCourseActiveStatusDto })
   @ApiOkResponse({
     description: 'Estado del curso actualizado correctamente',
     type: Course,
@@ -210,7 +222,7 @@ export class CoursesController {
   })
   async updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() updateCourseStatusDto: UpdateCourseStatusDto,
+    @Body() updateCourseStatusDto: UpdateCourseActiveStatusDto,
   ): Promise<Course> {
     return this.coursesService.updateStatus(
       id,
@@ -285,7 +297,125 @@ export class AdminCoursesController {
   ): Promise<Course> {
     return this.coursesService.findOneAdmin(id);
   }
+
+  // ADMIN: Subir o reemplazar imagen de portada
+  @Post(':id/image')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: {
+        fileSize: MAX_IMAGE_SIZE,
+        files: 1,
+      },
+    }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({
+    summary: 'Subir o reemplazar la imagen de un curso',
+    description:
+      'Permite subir una imagen de portada a Cloudinary. Si el curso ya tiene una imagen, se reemplaza por la nueva. Formatos permitidos: JPG, JPEG, PNG y WEBP. Tamaño máximo: 5 MB.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID del curso',
+    type: String,
+    format: 'uuid',
+  })
+  @ApiBody({
+    required: true,
+    schema: {
+      type: 'object',
+      required: ['file'],
+      properties: {
+        file: {
+          type: 'string',
+          format: 'binary',
+          description: 'Imagen de portada del curso',
+        },
+      },
+    },
+  })
+  @ApiOkResponse({
+    description: 'Imagen actualizada correctamente',
+    type: Course,
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'Archivo ausente, formato inválido o UUID incorrecto',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Curso no encontrado',
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'La imagen fue modificada por otra operación',
+  })
+  @ApiResponse({
+    status: 413,
+    description: 'La imagen supera el tamaño máximo permitido',
+  })
+  @ApiResponse({
+    status: 502,
+    description: 'Error al subir la imagen a Cloudinary',
+  })
+  async uploadCourseImage(
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile(
+      new ParseFilePipe({
+        validators: [
+          new MaxFileSizeValidator({
+            maxSize: MAX_IMAGE_SIZE + 1,
+          }),
+          new FileTypeValidator({
+            fileType: /^image\/(jpeg|png|webp)$/,
+          }),
+        ],
+        fileIsRequired: true,
+      }),
+    )
+    file: Express.Multer.File,
+  ): Promise<Course> {
+    return this.coursesService.uploadCourseImage(id, file);
+  }
+
+  // ADMIN: Eliminar imagen de portada
+  @Delete(':id/image')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({
+    summary: 'Eliminar la imagen de un curso',
+    description:
+      'Elimina la referencia de la imagen en PostgreSQL e intenta eliminar el recurso asociado en Cloudinary, sin eliminar el curso.',
+  })
+  @ApiParam({
+    name: 'id',
+    description: 'UUID del curso',
+    type: String,
+    format: 'uuid',
+  })
+  @ApiOkResponse({
+    description: 'Curso actualizado sin imagen',
+    type: Course,
+  })
+  @ApiResponse({
+    status: 400,
+    description: 'UUID inválido',
+  })
+  @ApiResponse({
+    status: 404,
+    description: 'Curso no encontrado',
+  })
+  @ApiResponse({
+    status: 409,
+    description: 'La imagen fue modificada por otra operación',
+  })
+  async deleteCourseImage(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<Course> {
+    return this.coursesService.deleteCourseImage(id);
+  }
 }
+
 
 
 

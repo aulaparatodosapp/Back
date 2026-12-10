@@ -29,6 +29,9 @@ export class Course {
   @Column({ type: 'varchar', length: 500, nullable: true })
   imagenUrl!: string | null;
 
+  @Column({ type: 'varchar', length: 255, nullable: true })
+  imagenPublicId!: string | null;
+
   @Column({
     type: 'enum',
     enum: CourseLevel,
