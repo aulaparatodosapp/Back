@@ -89,8 +89,11 @@ export class DonationsController {
   @Get('session/:sessionId')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ALUMNO, UserRole.ADMINISTRADOR)
-  findBySessionId(@Param('sessionId') sessionId: string) {
-    return this.donationsService.findBySessionId(sessionId);
+  findBySessionId(
+    @Param('sessionId') sessionId: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.donationsService.findBySessionId(sessionId, req.user.sub);
   }
 
   @Get(':id')

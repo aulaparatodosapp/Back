@@ -353,9 +353,9 @@ export class DonationsRepository {
     };
   }
 
-  async findBySessionId(sessionId: string): Promise<Donation> {
+  async findBySessionId(sessionId: string, userId: string): Promise<Donation> {
     const donation = await this.donationRepository.findOne({
-      where: { stripeSessionId: sessionId },
+      where: { stripeSessionId: sessionId, userId },
     });
     if (!donation) {
       throw new NotFoundException(

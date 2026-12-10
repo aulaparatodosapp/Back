@@ -6,6 +6,36 @@ import {
   LoginAlertPayload,
   UserRegisterNotificationPayload,
 } from '../interfaces/mail-payload.interfaces';
+import type { PasswordResetPayload } from '../interfaces/password-reset-payload.interface';
+
+function escapePasswordEmailHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+    .replaceAll("'", '&#39;');
+}
+
+export function passwordResetTemplate(payload: PasswordResetPayload): string {
+  return `
+    <h2>Recuperación de contraseña</h2>
+    <p>Hola ${escapePasswordEmailHtml(payload.userName)}.</p>
+    <p>Recibimos una solicitud para restablecer tu contraseña de Aula Para Todos.</p>
+    <p><a href="${escapePasswordEmailHtml(payload.resetUrl)}">Restablecer contraseña</a></p>
+    <p>El enlace vence en ${payload.expiresInMinutes} minutos y puede utilizarse una sola vez.</p>
+    <p>Si no solicitaste este cambio, podés ignorar este correo.</p>
+  `;
+}
+
+export function passwordChangedTemplate(payload: { userName: string }): string {
+  return `
+    <h2>Contraseña actualizada</h2>
+    <p>Hola ${escapePasswordEmailHtml(payload.userName)}.</p>
+    <p>Tu contraseña de Aula Para Todos fue actualizada y se cerraron las sesiones anteriores.</p>
+    <p>Si no realizaste este cambio, contactá al equipo de Aula Para Todos.</p>
+  `;
+}
 
 export function loginAlertTemplate(payload: LoginAlertPayload): string {
   return `
