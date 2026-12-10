@@ -45,6 +45,13 @@ export class UsersService {
     return this.usersRepository.findOneBy({ googleId });
   }
 
+  findByIdForPasswordReset(id: string) {
+    return this.usersRepository.findOne({
+      where: { id },
+      select: { id: true, name: true, email: true, passwordHash: true },
+    });
+  }
+
   async create(data: {
     name: string;
     lastName?: string;

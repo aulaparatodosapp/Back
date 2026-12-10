@@ -8,12 +8,15 @@ import {
   LoginAlertPayload,
   UserRegisterNotificationPayload,
 } from './interfaces/mail-payload.interfaces';
+import type { PasswordResetPayload } from './interfaces/password-reset-payload.interface';
 import {
   assessmentApprovedTemplate,
   courseApprovedTemplate,
   donationReceiptTemplate,
   enrollmentConfirmationTemplate,
   loginAlertTemplate,
+  passwordChangedTemplate,
+  passwordResetTemplate,
   userRegisterTemplate,
 } from './templates/email-templates';
 
@@ -111,6 +114,28 @@ export class NotificationsEmailService {
       );
       return null;
     }
+  }
+
+  async sendPasswordReset(
+    email: string,
+    payload: PasswordResetPayload,
+  ): Promise<BrevoSendEmailResponse | null> {
+    return this.sendEmail(
+      { email, name: payload.userName },
+      'Recuperá tu contraseña - Aula Para Todos',
+      passwordResetTemplate(payload),
+    );
+  }
+
+  async sendPasswordChanged(
+    email: string,
+    payload: { userName: string },
+  ): Promise<BrevoSendEmailResponse | null> {
+    return this.sendEmail(
+      { email, name: payload.userName },
+      'Tu contraseña fue actualizada - Aula Para Todos',
+      passwordChangedTemplate(payload),
+    );
   }
 
   async sendLoginAlert(

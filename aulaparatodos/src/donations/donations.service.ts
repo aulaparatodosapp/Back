@@ -39,8 +39,8 @@ export class DonationsService {
     return this.donationsRepository.getSummary();
   }
 
-  findBySessionId(sessionId: string): Promise<Donation> {
-    return this.donationsRepository.findBySessionId(sessionId);
+  findBySessionId(sessionId: string, userId: string): Promise<Donation> {
+    return this.donationsRepository.findBySessionId(sessionId, userId);
   }
 
   findOne(id: string): Promise<Donation> {
