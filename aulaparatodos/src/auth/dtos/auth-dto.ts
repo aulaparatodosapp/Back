@@ -71,6 +71,29 @@ export class GoogleLoginDto {
   idToken!: string;
 }
 
+export class ForgotPasswordDto {
+  @IsEmail()
+  @MaxLength(254)
+  email!: string;
+}
+
+export class ResetPasswordDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(2048)
+  token!: string;
+
+  @IsString()
+  @MinLength(8)
+  @MaxLength(72)
+  password!: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  confirmPassword!: string;
+}
+
 export class CompleteProfileDto {
   @ValidateIf((_, value: unknown) => value !== undefined)
   @IsString()

@@ -8,7 +8,13 @@ import {
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { AuthService } from './auth.service';
-import { GoogleLoginDto, LoginDto, RegisterDto } from './dtos/auth-dto';
+import {
+  ForgotPasswordDto,
+  GoogleLoginDto,
+  LoginDto,
+  RegisterDto,
+  ResetPasswordDto,
+} from './dtos/auth-dto';
 import { JwtAuthGuard } from './guards/jwt-auth/jwt-auth.guard';
 import type { AuthenticatedRequest } from './guards/jwt-auth/jwt-auth.guard';
 
@@ -41,6 +47,18 @@ export class AuthController {
   @Post('google')
   googleLogin(@Req() req: Request, @Body() dto: GoogleLoginDto) {
     return this.authService.googleLogin(dto, this.getLoginMetadata(req));
+  }
+
+  @HttpCode(200)
+  @Post('forgot-password')
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.forgotPassword(dto);
+  }
+
+  @HttpCode(200)
+  @Post('reset-password')
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.authService.resetPassword(dto);
   }
 
   @UseGuards(JwtAuthGuard)
