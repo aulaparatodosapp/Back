@@ -12,23 +12,25 @@ import {
 } from '@nestjs/common';
 
 import {
+  ApiBearerAuth,
   ApiBody,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiTags,
   ApiNotFoundResponse,
   ApiBadRequestResponse,
-  ApiBearerAuth,
   ApiUnauthorizedResponse,
-  ApiForbiddenResponse,
 } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { UserRole } from '../../users/user.entity';
+import { ModuleAccessGuard } from '../../course-enrollments/guards/module-access.guard';
+import { ModuleAccessParam } from '../../course-enrollments/decorators/module-access-param.decorator';
 
 import { LessonsService } from './lessons.service';
 
@@ -109,10 +111,19 @@ export class LessonsController {
 
   // Listado público
   @Get('modules/:moduleId/lessons')
+  @UseGuards(JwtAuthGuard, ModuleAccessGuard)
+  @ModuleAccessParam({ paramName: 'moduleId', type: 'module' })
+  @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Listar información pública de las clases de un módulo',
+    summary: 'Listar las clases de un módulo (requiere acceso aprobado)',
     description:
-      'Consulta pública. Devuelve las clases ordenadas de forma ascendente, incluyendo su clasificación estándar o Premium, sin exponer el contenido educativo ni la URL del video.',
+      'Requiere autenticación y acceso habilitado al módulo por un administrador.',
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token requerido o inválido',
+  })
+  @ApiForbiddenResponse({
+    description: 'El estudiante no tiene acceso habilitado a este módulo',
   })
   @ApiParam({
     name: 'moduleId',
@@ -142,10 +153,19 @@ export class LessonsController {
 
   // Detalle público
   @Get('lessons/:id')
+  @UseGuards(JwtAuthGuard, ModuleAccessGuard)
+  @ModuleAccessParam({ paramName: 'id', type: 'lesson' })
+  @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Consultar información pública de una clase',
+    summary: 'Consultar una clase (requiere acceso aprobado al módulo)',
     description:
-      'Consulta pública de una clase perteneciente a un curso activo. No incluye el contenido educativo ni la URL del video.',
+      'Requiere autenticación y acceso habilitado al módulo al que pertenece la clase.',
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token requerido o inválido',
+  })
+  @ApiForbiddenResponse({
+    description: 'El estudiante no tiene acceso habilitado al módulo de esta clase',
   })
   @ApiParam({
     name: 'id',

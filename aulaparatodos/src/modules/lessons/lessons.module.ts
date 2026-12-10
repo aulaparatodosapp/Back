@@ -12,12 +12,14 @@ import { LessonsService } from './lessons.service';
 import { LessonsRepository } from './lessons.repository';
 import { ModulesModule } from '../modules/modules.module';
 import { AuthModule } from '../../auth/auth.module';
+import { CourseEnrollmentsModule } from '../../course-enrollments/course-enrollments.module';
 
 @Module({
   imports: [
     TypeOrmModule.forFeature([Lesson]),
     ModulesModule,
     AuthModule,
+    CourseEnrollmentsModule,
   ],
   controllers: [
     LessonsController,

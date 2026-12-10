@@ -12,23 +12,25 @@ import {
 } from '@nestjs/common';
 
 import {
+  ApiBearerAuth,
   ApiBody,
   ApiCreatedResponse,
+  ApiForbiddenResponse,
   ApiOkResponse,
   ApiOperation,
   ApiParam,
   ApiTags,
   ApiNotFoundResponse,
   ApiBadRequestResponse,
-  ApiBearerAuth,
   ApiUnauthorizedResponse,
-  ApiForbiddenResponse,
 } from '@nestjs/swagger';
 
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth/jwt-auth.guard';
 import { RolesGuard } from '../../auth/guards/roles/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { UserRole } from '../../users/user.entity';
+import { ModuleAccessGuard } from '../../course-enrollments/guards/module-access.guard';
+import { ModuleAccessParam } from '../../course-enrollments/decorators/module-access-param.decorator';
 
 import { ModulesService } from './modules.service';
 
@@ -134,10 +136,19 @@ export class ModulesController {
 
   // Detalle público
   @Get('modules/:id')
+  @UseGuards(JwtAuthGuard, ModuleAccessGuard)
+  @ModuleAccessParam({ paramName: 'id', type: 'module' })
+  @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Consultar un módulo educativo por su ID',
+    summary: 'Consultar un módulo educativo por su ID (requiere acceso aprobado)',
     description:
-      'Consulta pública de un módulo perteneciente a un curso activo.',
+      'Requiere autenticación y acceso habilitado al módulo por un administrador (los administradores tienen acceso directo).',
+  })
+  @ApiUnauthorizedResponse({
+    description: 'Token requerido o inválido',
+  })
+  @ApiForbiddenResponse({
+    description: 'El estudiante no tiene acceso habilitado a este módulo',
   })
   @ApiParam({
     name: 'id',
