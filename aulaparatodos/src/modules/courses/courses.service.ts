@@ -13,7 +13,7 @@ import {
   UpdateCourseDto,
   FilterCoursesDto,
   FilterAdminCoursesDto,
-  UpdateCourseStatusDto,
+  UpdateCourseActiveStatusDto,
 } from './dto/courses.dto';
 
 import {
@@ -240,7 +240,7 @@ export class CoursesService {
   // Activar o desactivar un curso
   async updateStatus(
     id: string,
-    updateCourseStatusDto: UpdateCourseStatusDto,
+    updateCourseStatusDto: UpdateCourseActiveStatusDto,
   ): Promise<Course> {
     await this.findOneAdmin(id);
 
@@ -374,5 +374,6 @@ export class CoursesService {
     }
   }
 }
+
 
 

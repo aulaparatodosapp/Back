@@ -47,7 +47,7 @@ import {
   UpdateCourseDto,
   FilterCoursesDto,
   FilterAdminCoursesDto,
-  UpdateCourseStatusDto,
+  UpdateCourseActiveStatusDto,
 } from './dto/courses.dto';
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
@@ -201,7 +201,7 @@ export class CoursesController {
     type: String,
     format: 'uuid',
   })
-  @ApiBody({ type: UpdateCourseStatusDto })
+  @ApiBody({ type: UpdateCourseActiveStatusDto })
   @ApiOkResponse({
     description: 'Estado del curso actualizado correctamente',
     type: Course,
@@ -222,7 +222,7 @@ export class CoursesController {
   })
   async updateStatus(
     @Param('id', ParseUUIDPipe) id: string,
-    @Body() updateCourseStatusDto: UpdateCourseStatusDto,
+    @Body() updateCourseStatusDto: UpdateCourseActiveStatusDto,
   ): Promise<Course> {
     return this.coursesService.updateStatus(
       id,
@@ -415,6 +415,7 @@ export class AdminCoursesController {
     return this.coursesService.deleteCourseImage(id);
   }
 }
+
 
 
 

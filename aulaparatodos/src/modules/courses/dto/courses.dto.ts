@@ -1,9 +1,4 @@
-import {
-  ApiProperty,
-  ApiPropertyOptional,
-  PartialType,
-} from '@nestjs/swagger';
-
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import {
   IsString,
   IsNotEmpty,
@@ -190,7 +185,7 @@ export class FilterCoursesDto {
 }
 
 // DTO exclusivo para activar o desactivar cursos
-export class UpdateCourseStatusDto {
+export class UpdateCourseActiveStatusDto {
   @ApiProperty({
     description: 'Estado del curso',
     example: true,
