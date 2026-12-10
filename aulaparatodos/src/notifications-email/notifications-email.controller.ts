@@ -4,8 +4,11 @@ import { NotificationsEmailService } from './notifications-email.service';
 import type {
   AssessmentApprovedPayload,
   CourseApprovedPayload,
+  CourseCompletedPayload,
   DonationReceiptPayload,
   EnrollmentConfirmationPayload,
+  EnrollmentReceivedPayload,
+  EnrollmentStatusUpdatedPayload,
   LoginAlertPayload,
   UserRegisterNotificationPayload,
 } from './interfaces/mail-payload.interfaces';
@@ -69,6 +72,30 @@ export class NotificationsEmailController {
     });
   }
 
+  @Post('enrollment-received')
+  async sendEnrollmentReceived(
+    @Body() body: { email: string } & EnrollmentReceivedPayload,
+  ) {
+    const { email, ...payload } = body;
+    return this.notificationsEmailService.sendEnrollmentReceived(email, {
+      ...payload,
+      enrollmentDate: payload.enrollmentDate
+        ? new Date(payload.enrollmentDate)
+        : new Date(),
+    });
+  }
+
+  @Post('enrollment-status-updated')
+  async sendEnrollmentStatusUpdated(
+    @Body() body: { email: string } & EnrollmentStatusUpdatedPayload,
+  ) {
+    const { email, ...payload } = body;
+    return this.notificationsEmailService.sendEnrollmentStatusUpdated(email, {
+      ...payload,
+      updatedAt: payload.updatedAt ? new Date(payload.updatedAt) : new Date(),
+    });
+  }
+
   @Post('assessment-approved')
   async sendAssessmentApproved(
     @Body() body: { email: string } & AssessmentApprovedPayload,
@@ -86,6 +113,19 @@ export class NotificationsEmailController {
   ) {
     const { email, ...payload } = body;
     return this.notificationsEmailService.sendCourseApproved(email, {
+      ...payload,
+      completionDate: payload.completionDate
+        ? new Date(payload.completionDate)
+        : new Date(),
+    });
+  }
+
+  @Post('course-completed')
+  async sendCourseCompleted(
+    @Body() body: { email: string } & CourseCompletedPayload,
+  ) {
+    const { email, ...payload } = body;
+    return this.notificationsEmailService.sendCourseCompleted(email, {
       ...payload,
       completionDate: payload.completionDate
         ? new Date(payload.completionDate)
