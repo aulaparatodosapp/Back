@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import {
+    ConfigModule,
+    ConfigService,
+} from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -12,35 +15,39 @@ import { LessonsModule } from './modules/lessons/lessons.module';
 import { SeedersModule } from './seeders/seeders.module';
 import { DonationsModule } from './donations/donations.module';
 import { NotificationsEmailModule } from './notifications-email/notifications-email.module';
-import { typeOrmConfig } from './config/typeorm.config';
 import { CourseEnrollmentsModule } from './course-enrollments/course-enrollments.module';
+import { EvaluationsModule } from './modules/evaluations/evaluations.module';
+import { typeOrmConfig } from './config/typeorm.config';
 
 @Module({
-  imports: [
-    ConfigModule.forRoot({
-      isGlobal: true,
-      envFilePath: ['.env.development.local', '.env'],
-    }),
-
-    TypeOrmModule.forRootAsync({
-      imports: [ConfigModule],
-      inject: [ConfigService],
-      useFactory: (configService: ConfigService) =>
-        typeOrmConfig(configService),
-    }),
-
-    AuthModule,
-    UsersModule,
-    CoursesModule,
-    CategoriesModule,
-    ModulesModule,
-    LessonsModule,
-    SeedersModule,
-    DonationsModule,
-    NotificationsEmailModule,
-    CourseEnrollmentsModule,
-  ],
-  controllers: [AppController],
-  providers: [AppService],
+    imports: [
+        ConfigModule.forRoot({
+            isGlobal: true,
+            envFilePath: [
+                '.env.development.local',
+                '.env',
+            ],
+        }),
+        TypeOrmModule.forRootAsync({
+            imports: [ConfigModule],
+            inject: [ConfigService],
+            useFactory: (
+                configService: ConfigService,
+            ) => typeOrmConfig(configService),
+        }),
+        AuthModule,
+        UsersModule,
+        CoursesModule,
+        CategoriesModule,
+        ModulesModule,
+        LessonsModule,
+        SeedersModule,
+        DonationsModule,
+        NotificationsEmailModule,
+        CourseEnrollmentsModule,
+        EvaluationsModule,
+    ],
+    controllers: [AppController],
+    providers: [AppService],
 })
 export class AppModule {}

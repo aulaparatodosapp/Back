@@ -1,4 +1,3 @@
-
 import {
   Body,
   Controller,
@@ -227,9 +226,9 @@ export class ModulesController {
   @Roles(UserRole.ADMINISTRADOR)
   @ApiBearerAuth()
   @ApiOperation({
-    summary: 'Eliminar un módulo educativo sin clases',
+    summary: 'Eliminar un módulo educativo sin clases ni evaluaciones',
     description:
-      'Operación exclusiva para usuarios administradores. Solo permite eliminar módulos que no contienen clases. Los módulos restantes se reordenan automáticamente.',
+      'Operación exclusiva para usuarios administradores. Solo permite eliminar módulos que no contienen clases ni evaluaciones asociadas, independientemente del estado de publicación de estas últimas. Los módulos restantes se reordenan automáticamente.',
   })
   @ApiParam({
     name: 'id',
@@ -258,7 +257,7 @@ export class ModulesController {
   })
   @ApiBadRequestResponse({
     description:
-      'UUID inválido o módulo con clases asociadas.',
+      'UUID inválido o módulo con clases o evaluaciones asociadas.',
   })
   async remove(
     @Param('id', ParseUUIDPipe) id: string,
