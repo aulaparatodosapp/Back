@@ -5,6 +5,7 @@ import {
   Param,
   ParseUUIDPipe,
   Post,
+  Req,
   Get,
   Patch,
   Delete,
@@ -31,6 +32,7 @@ import { Roles } from '../../auth/decorators/roles.decorator';
 import { UserRole } from '../../users/user.entity';
 import { ModuleAccessGuard } from '../../course-enrollments/guards/module-access.guard';
 import { ModuleAccessParam } from '../../course-enrollments/decorators/module-access-param.decorator';
+import type { AuthenticatedRequest } from '../../auth/guards/jwt-auth/jwt-auth.guard';
 
 import { LessonsService } from './lessons.service';
 
@@ -117,7 +119,7 @@ export class LessonsController {
   @ApiOperation({
     summary: 'Listar las clases de un módulo (requiere acceso aprobado)',
     description:
-      'Requiere autenticación y acceso habilitado al módulo por un administrador.',
+      'Requiere autenticación y acceso habilitado al módulo. Las clases premium sin donación llegan con bloqueada: true y sin contenido ni videoUrl.',
   })
   @ApiUnauthorizedResponse({
     description: 'Token requerido o inválido',
@@ -147,8 +149,9 @@ export class LessonsController {
   })
   async findByModule(
     @Param('moduleId', ParseUUIDPipe) moduleId: string,
+    @Req() req: AuthenticatedRequest,
   ) {
-    return await this.lessonsService.findByModule(moduleId);
+    return await this.lessonsService.findByModule(moduleId, req.user.sub);
   }
 
   // Detalle público
@@ -159,7 +162,7 @@ export class LessonsController {
   @ApiOperation({
     summary: 'Consultar una clase (requiere acceso aprobado al módulo)',
     description:
-      'Requiere autenticación y acceso habilitado al módulo al que pertenece la clase.',
+      'Requiere autenticación y acceso habilitado al módulo. Las clases premium además requieren una donación exitosa (403).',
   })
   @ApiUnauthorizedResponse({
     description: 'Token requerido o inválido',
@@ -189,8 +192,9 @@ export class LessonsController {
   })
   async findOne(
     @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: AuthenticatedRequest,
   ) {
-    return await this.lessonsService.findOne(id);
+    return await this.lessonsService.findOne(id, req.user.sub);
   }
 
   // ADMIN: Actualizar clase
