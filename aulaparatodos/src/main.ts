@@ -22,6 +22,10 @@ async function bootstrap() {
     allowedOrigins.push(frontendOrigin);
   }
 
+  // Cookies de sesión DESACTIVADAS hasta migrar junto con el frontend, que hoy usa
+  // localStorage y POST /auth/google. El código está en la rama feat/correcciones:
+  // app.use(cookieParser());
+  // No reemplazar esta lista por un único origen: incluye producción y previews.
   app.enableCors({
     origin: allowedOrigins,
     credentials: true,
