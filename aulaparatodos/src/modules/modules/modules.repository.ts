@@ -10,6 +10,14 @@ import { DataSource, EntityManager, Repository } from 'typeorm';
 import { CourseModule } from './entities/course-module.entity';
 import { Course } from '../courses/entities/course.entity';
 import { UpdateModuleDto } from './dto/modules.dto';
+import {
+  CourseEnrollment,
+  EnrollmentStatus,
+} from '../../course-enrollments/entities/course-enrollment.entity';
+import {
+  ModuleAccess,
+  ModuleAccessStatus,
+} from '../../course-enrollments/entities/module-access.entity';
 
 @Injectable()
 export class ModulesRepository {
@@ -26,6 +34,13 @@ export class ModulesRepository {
       const courseId = moduleData.cursoId!;
       const orden = moduleData.orden!;
 
+      // Primero las inscripciones y después el curso: es el orden en que
+      // bloquea un cambio de estado de inscripción (evita interbloqueos).
+      const enrollments = await manager.find(CourseEnrollment, {
+        where: { courseId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
       await this.lockCourse(manager, courseId);
 
       const repository = manager.getRepository(CourseModule);
@@ -41,8 +56,11 @@ export class ModulesRepository {
       }
 
       const courseModule = repository.create(moduleData);
+      const saved = await repository.save(courseModule);
 
-      return await repository.save(courseModule);
+      await this.grantToEnrollments(manager, saved.id, enrollments);
+
+      return saved;
     });
   }
 
@@ -164,6 +182,41 @@ export class ModulesRepository {
       .getRawOne<{ total: string }>();
 
     return Number(result?.total ?? 0);
+  }
+
+  /**
+   * Un módulo agregado después de la inscripción también le corresponde: queda
+   * habilitado si está aprobada y pendiente si todavía no se resolvió. Las
+   * rechazadas o canceladas lo reciben al reactivarse.
+   */
+  private async grantToEnrollments(
+    manager: EntityManager,
+    moduleId: string,
+    enrollments: CourseEnrollment[],
+  ): Promise<void> {
+    const accesses = enrollments
+      .filter(
+        ({ status }) =>
+          status === EnrollmentStatus.APPROVED ||
+          status === EnrollmentStatus.PENDING,
+      )
+      .map(({ id, userId, status }) => {
+        const approved = status === EnrollmentStatus.APPROVED;
+
+        return manager.create(ModuleAccess, {
+          enrollmentId: id,
+          userId,
+          moduleId,
+          status: approved
+            ? ModuleAccessStatus.APPROVED
+            : ModuleAccessStatus.PENDING,
+          grantedAt: approved ? new Date() : null,
+        });
+      });
+
+    if (accesses.length > 0) {
+      await manager.save(accesses);
+    }
   }
 
   private async lockCourse(
