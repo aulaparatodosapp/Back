@@ -197,10 +197,12 @@ export class CourseEnrollmentsController {
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() updateCourseEnrollmentDto: UpdateCourseEnrollmentDto,
+    @Req() req: AuthenticatedRequest,
   ) {
     return this.courseEnrollmentsService.updateEnrollmentStatus(
       id,
       updateCourseEnrollmentDto,
+      req.user.sub,
     );
   }
 

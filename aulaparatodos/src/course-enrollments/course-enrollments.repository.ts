@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { CourseEnrollment } from './entities/course-enrollment.entity';
+import {
+  CourseEnrollment,
+  EnrollmentStatus,
+} from './entities/course-enrollment.entity';
 import {
   ModuleAccess,
   ModuleAccessStatus,
@@ -179,6 +182,7 @@ export class CourseEnrollmentsRepository {
         userId,
         moduleId,
         status: ModuleAccessStatus.APPROVED,
+        enrollment: { status: EnrollmentStatus.APPROVED },
       },
     });
     return count > 0;
