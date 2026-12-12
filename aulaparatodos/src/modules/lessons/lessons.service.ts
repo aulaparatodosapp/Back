@@ -1,10 +1,12 @@
 import {
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 
 import { ModulesService } from '../modules/modules.service';
 import { LessonsRepository } from './lessons.repository';
+import { PremiumAccessService } from '../../donations/premium-access.service';
 
 import {
   CreateLessonDto,
@@ -18,6 +20,7 @@ export class LessonsService {
   constructor(
     private readonly lessonsRepository: LessonsRepository,
     private readonly modulesService: ModulesService,
+    private readonly premiumAccessService: PremiumAccessService,
   ) {}
 
   async create(
@@ -35,15 +38,17 @@ export class LessonsService {
     });
   }
 
-  // Listado público
-  async findByModule(moduleId: string) {
+  // Listado para alumnos (el guard ya verificó el acceso al módulo)
+  async findByModule(moduleId: string, userId: string) {
     await this.modulesService.findOne(moduleId);
 
     const lessons =
       await this.lessonsRepository.findByModule(moduleId);
+    const hasPremium =
+      await this.premiumAccessService.hasPremiumAccess(userId);
 
     return lessons.map((lesson) =>
-      this.toPublicLesson(lesson),
+      this.toStudentLesson(lesson, hasPremium),
     );
   }
 
@@ -58,8 +63,8 @@ export class LessonsService {
     );
   }
 
-  // Detalle público
-  async findOne(id: string) {
+  // Detalle para alumnos
+  async findOne(id: string, userId: string) {
     const lesson =
       await this.lessonsRepository.findOne(id);
 
@@ -69,7 +74,16 @@ export class LessonsService {
       );
     }
 
-    return this.toPublicLesson(lesson);
+    const hasPremium =
+      await this.premiumAccessService.hasPremiumAccess(userId);
+
+    if (lesson.esPremium && !hasPremium) {
+      throw new ForbiddenException(
+        'Esta clase es premium. Hacé una donación para desbloquearla',
+      );
+    }
+
+    return this.toStudentLesson(lesson, hasPremium);
   }
 
   // Detalle administrativo
@@ -106,7 +120,10 @@ export class LessonsService {
     return { id };
   }
 
-  private toPublicLesson(lesson: Lesson) {
+  // contenido y videoUrl solo viajan si la clase no está bloqueada
+  private toStudentLesson(lesson: Lesson, hasPremium: boolean) {
+    const bloqueada = lesson.esPremium && !hasPremium;
+
     return {
       id: lesson.id,
       moduloId: lesson.moduloId,
@@ -114,6 +131,10 @@ export class LessonsService {
       descripcion: lesson.descripcion,
       esPremium: lesson.esPremium,
       orden: lesson.orden,
+      bloqueada,
+      ...(bloqueada
+        ? {}
+        : { contenido: lesson.contenido, videoUrl: lesson.videoUrl }),
     };
   }
 }
