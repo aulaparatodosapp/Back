@@ -124,6 +124,29 @@ export class AttemptsRepository {
             );
         }
 
+        const enrollment = await manager.findOne(
+            CourseEnrollment,
+            {
+                where: {
+                    userId,
+                    courseId: modulo.cursoId,
+                },
+                lock: {
+                    mode: 'pessimistic_read',
+                },
+            },
+        );
+
+        if (
+            !enrollment ||
+            enrollment.status !==
+                EnrollmentStatus.APPROVED
+        ) {
+            throw new ForbiddenException(
+                'Necesitás una inscripción aprobada en el curso',
+            );
+        }
+
         const course = await manager.findOne(
             Course,
             {
@@ -139,29 +162,6 @@ export class AttemptsRepository {
         if (!course || !course.activo) {
             throw new NotFoundException(
                 'Curso no disponible',
-            );
-        }
-
-        const enrollment = await manager.findOne(
-            CourseEnrollment,
-            {
-                where: {
-                    userId,
-                    courseId: course.id,
-                },
-                lock: {
-                    mode: 'pessimistic_read',
-                },
-            },
-        );
-
-        if (
-            !enrollment ||
-            enrollment.status !==
-                EnrollmentStatus.APPROVED
-        ) {
-            throw new ForbiddenException(
-                'Necesitás una inscripción aprobada en el curso',
             );
         }
 

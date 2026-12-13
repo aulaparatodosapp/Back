@@ -2,14 +2,14 @@ import {
     Injectable,
     Logger,
     OnApplicationBootstrap,
-    OnApplicationShutdown,
+    BeforeApplicationShutdown,
 } from '@nestjs/common';
 
 import { AttemptsService } from './attempts.service';
 
 @Injectable()
 export class AttemptsExpirationService
-    implements OnApplicationBootstrap, OnApplicationShutdown
+    implements OnApplicationBootstrap, BeforeApplicationShutdown
 {
     private readonly logger = new Logger(
         AttemptsExpirationService.name,
@@ -20,7 +20,7 @@ export class AttemptsExpirationService
 
     private interval: ReturnType<typeof setInterval> | null = null;
 
-    private running = false;
+    private currentTask: Promise<void> | null = null;
     private stopping = false;
 
     constructor(
@@ -33,13 +33,13 @@ export class AttemptsExpirationService
         );
 
         this.interval = setInterval(() => {
-            void this.processExpiredAttempts();
+            this.scheduleProcessing();
         }, this.intervalMs);
 
-        void this.processExpiredAttempts();
+        this.scheduleProcessing();
     }
 
-    onApplicationShutdown(): void {
+    async beforeApplicationShutdown(): Promise<void> {
         this.stopping = true;
 
         if (this.interval) {
@@ -47,18 +47,31 @@ export class AttemptsExpirationService
             this.interval = null;
         }
 
+        if (this.currentTask) {
+            this.logger.log(
+                'Esperando la finalización de las correcciones en ejecución',
+            );
+
+            await this.currentTask;
+        }
+
         this.logger.log(
             'Procesamiento automático de intentos vencidos detenido',
         );
     }
 
-    private async processExpiredAttempts(): Promise<void> {
-        if (this.running || this.stopping) {
+    private scheduleProcessing(): void {
+        if (this.stopping || this.currentTask) {
             return;
         }
 
-        this.running = true;
+        this.currentTask = this.processExpiredAttempts()
+            .finally(() => {
+                this.currentTask = null;
+            });
+    }
 
+    private async processExpiredAttempts(): Promise<void> {
         try {
             const corrected =
                 await this.attemptsService.correctExpiredAttempts(
@@ -77,8 +90,6 @@ export class AttemptsExpirationService
                     ? error.stack
                     : String(error),
             );
-        } finally {
-            this.running = false;
         }
     }
 }

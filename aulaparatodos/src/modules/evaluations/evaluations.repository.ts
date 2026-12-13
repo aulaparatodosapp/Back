@@ -11,6 +11,8 @@ import {
 } from 'typeorm';
 import { Evaluation } from './entities/evaluation.entity';
 import { EvaluationAttempt } from './entities/evaluation-attempt.entity';
+import { Course } from '../courses/entities/course.entity';
+import { CourseModule } from '../modules/entities/course-module.entity';
 import { Question } from './entities/question.entity';
 
 export interface EvaluationSummary {
@@ -249,6 +251,7 @@ export class EvaluationsRepository {
                         id,
                     );
 
+                await this.lockCourseForPublication(manager, evaluation);
                 await this.ensureNoAttempts(manager, id);
 
                 if (evaluation.activo) {
@@ -356,7 +359,8 @@ export class EvaluationsRepository {
     async unpublish(id: string): Promise<EvaluationWithSummary> {
         return await this.dataSource.transaction(async (manager) => {
             const evaluation = await this.lockEvaluation(manager, id);
-            await this.ensureNoAttempts(manager, id);
+            await this.lockCourseForPublication(manager, evaluation);
+                await this.ensureNoAttempts(manager, id);
 
             if (!evaluation.activo) {
                 throw new BadRequestException(
@@ -369,6 +373,21 @@ export class EvaluationsRepository {
             const summary = await this.getSummary(id, manager);
             return { ...updated, ...summary };
         });
+    }
+
+    private async lockCourseForPublication(
+        manager: EntityManager,
+        evaluation: Evaluation,
+    ): Promise<void> {
+        const modulo = await manager.findOne(CourseModule, {
+            where: { id: evaluation.moduloId },
+        });
+        if (!modulo) throw new NotFoundException('Módulo educativo no encontrado');
+        const course = await manager.findOne(Course, {
+            where: { id: modulo.cursoId },
+            lock: { mode: 'pessimistic_write' },
+        });
+        if (!course) throw new NotFoundException('Curso no encontrado');
     }
 
     private async ensureNoAttempts(

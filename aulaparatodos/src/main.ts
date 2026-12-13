@@ -6,6 +6,8 @@ import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, { rawBody: true });
 
+  app.enableShutdownHooks();
+
   // Orígenes sin barra final: el navegador envía `Origin` de esa forma
   const allowedOrigins: (string | RegExp)[] = [
     'https://front-aula-para-todos.vercel.app',
@@ -13,6 +15,7 @@ async function bootstrap() {
     /^https:\/\/front-aula-para-todos-[a-z0-9-]+-aula-para-todos\.vercel\.app$/,
     'http://localhost:3000',
   ];
+
   const frontendOrigin = process.env.FRONTEND_ORIGIN?.trim().replace(
     /\/+$/,
     '',

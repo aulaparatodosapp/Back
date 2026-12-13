@@ -19,6 +19,7 @@ import {
   ApiBadRequestResponse,
   ApiBearerAuth,
   ApiCreatedResponse,
+  ApiConflictResponse,
   ApiForbiddenResponse,
   ApiHeader,
   ApiNotFoundResponse,
@@ -153,7 +154,7 @@ export class CourseEnrollmentsController {
   @ApiOperation({
     summary: 'Webhook de estado de aprobación del curso (certificado)',
     description:
-      'Actualiza en la base de datos si el estudiante aprobó o no el curso (in_progress, approved, failed). Al aprobar, habilita la visualización y descarga del certificado.',
+      'Aplica las mismas reglas académicas que la aprobación administrativa. La nota final se calcula automáticamente y la aprobación es definitiva.',
   })
   @ApiOkResponse({
     description: 'Estado del curso actualizado en BD',
@@ -161,6 +162,7 @@ export class CourseEnrollmentsController {
   @ApiUnauthorizedResponse({
     description: 'Header x-webhook-secret faltante o inválido',
   })
+  @ApiConflictResponse({ description: 'No cumple los requisitos académicos o el curso ya fue aprobado definitivamente' })
   handleCourseStatusWebhook(@Body() dto: WebhookCourseStatusDto) {
     return this.courseEnrollmentsService.handleCourseStatusWebhook(dto);
   }
@@ -240,9 +242,10 @@ export class CourseEnrollmentsController {
   @ApiOperation({
     summary: 'Actualizar estado de aprobación del curso (Administrador)',
     description:
-      'Permite marcar si el estudiante aprobó o no el curso. Si se marca como approved, se habilita el certificado y se envía la notificación por correo.',
+      'Para aprobar exige todas las evaluaciones publicadas aprobadas. Calcula la nota final automáticamente, habilita el certificado y envía el correo. La aprobación es definitiva.',
   })
   @ApiOkResponse({ description: 'Estado académico del curso actualizado' })
+  @ApiConflictResponse({ description: 'No cumple los requisitos académicos o el curso ya fue aprobado definitivamente' })
   updateCourseStatus(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateCourseStatusDto,
@@ -314,9 +317,17 @@ export class CourseEnrollmentsController {
   @Roles(UserRole.ADMINISTRADOR)
   @ApiBearerAuth()
   @ApiParam({ name: 'id', format: 'uuid', description: 'UUID de la inscripción' })
-  @ApiOperation({ summary: 'Eliminar una inscripción (Administrador)' })
+  @ApiOperation({
+    summary: 'Eliminar una inscripción (Administrador)',
+    description: 'Solo permite eliminar inscripciones sin intentos de evaluación registrados.',
+  })
   @ApiOkResponse({ description: 'Inscripción eliminada correctamente' })
+  @ApiConflictResponse({
+    description: 'La inscripción contiene intentos de evaluación y no puede eliminarse.',
+  })
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.courseEnrollmentsService.remove(id);
   }
 }
+
+

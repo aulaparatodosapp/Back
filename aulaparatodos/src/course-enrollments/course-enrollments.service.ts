@@ -11,6 +11,9 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { randomBytes } from 'crypto';
 import { DataSource, EntityManager, Not, Repository } from 'typeorm';
 import { Course } from '../modules/courses/entities/course.entity';
+import { Evaluation } from '../modules/evaluations/entities/evaluation.entity';
+import { EvaluationAttemptStatus } from '../modules/evaluations/enums/evaluation-attempt-status.enum';
+import { EvaluationAttempt } from '../modules/evaluations/entities/evaluation-attempt.entity';
 import { CourseModule } from '../modules/modules/entities/course-module.entity';
 import { NotificationsEmailService } from '../notifications-email/notifications-email.service';
 import type { EnrollmentNotificationStatus } from '../notifications-email/interfaces/mail-payload.interfaces';
@@ -575,54 +578,89 @@ export class CourseEnrollmentsService {
     };
   }
 
+  // Se ejecuta dentro de la misma transacción que aprueba la inscripción.
+  private async calculateFinalScore(
+    manager: EntityManager,
+    enrollment: CourseEnrollment,
+  ): Promise<number> {
+    const course = await manager.findOne(Course, {
+      where: { id: enrollment.courseId },
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!course) throw new NotFoundException('Curso no encontrado');
+
+    const evaluations = await manager.getRepository(Evaluation)
+      .createQueryBuilder('evaluation')
+      .innerJoin('evaluation.modulo', 'module')
+      .where('module.cursoId = :courseId', { courseId: course.id })
+      .andWhere('evaluation.activo = :active', { active: true })
+      .getMany();
+
+    if (!evaluations.length) {
+      throw new ConflictException('El curso no tiene evaluaciones publicadas');
+    }
+
+    const results = await manager.getRepository(EvaluationAttempt)
+      .createQueryBuilder('attempt')
+      .select('attempt.evaluacionId', 'evaluationId')
+      .addSelect('MAX(attempt.calificacion)', 'bestScore')
+      .where('attempt.inscripcionId = :id', { id: enrollment.id })
+      .andWhere('attempt.evaluacionId IN (:...ids)', {
+        ids: evaluations.map(evaluation => evaluation.id),
+      })
+      .andWhere('attempt.estado IN (:...states)', {
+        states: [EvaluationAttemptStatus.FINALIZADO, EvaluationAttemptStatus.EXPIRADO],
+      })
+      .andWhere('attempt.aprobado = :passed', { passed: true })
+      .groupBy('attempt.evaluacionId')
+      .getRawMany<{ evaluationId: string; bestScore: string }>();
+
+    const scores = new Map(results.map(row => [row.evaluationId, Number(row.bestScore)]));
+    const missing = evaluations.filter(evaluation => !scores.has(evaluation.id));
+    if (missing.length) {
+      throw new ConflictException(
+        `El estudiante tiene ${missing.length} evaluación(es) publicada(s) sin aprobar`,
+      );
+    }
+    const cents = evaluations.map(evaluation => Math.round(scores.get(evaluation.id)! * 100));
+    if (cents.some(score => !Number.isSafeInteger(score) || score < 0 || score > 10000)) {
+      throw new ConflictException('Existen calificaciones inválidas');
+    }
+    return Math.round(cents.reduce((sum, score) => sum + score, 0) / cents.length) / 100;
+  }
+
   async updateCourseStatus(
     enrollmentId: string,
     dto: UpdateCourseStatusDto,
   ): Promise<CourseEnrollment> {
-    const enrollment =
-      await this.enrollmentsRepository.findEnrollmentById(enrollmentId);
-
-    if (!enrollment) {
-      throw new NotFoundException('Inscripción no encontrada');
-    }
-
-    if (
-      dto.courseStatus === CourseApprovalStatus.APPROVED &&
-      enrollment.status !== EnrollmentStatus.APPROVED
-    ) {
-      throw new ConflictException(
-        'Solo se puede aprobar el curso de una inscripción aprobada',
-      );
-    }
-
-    const wasApproved =
-      enrollment.courseStatus === CourseApprovalStatus.APPROVED;
-
-    enrollment.courseStatus = dto.courseStatus;
-
-    if (dto.finalScore !== undefined) {
-      enrollment.finalScore = dto.finalScore;
-    }
-
-    if (dto.courseStatus === CourseApprovalStatus.APPROVED) {
-      enrollment.approvedAt = enrollment.approvedAt ?? new Date();
-      if (!enrollment.certificateCode) {
-        enrollment.certificateCode = this.generateCertificateCode();
+    const newlyApproved = await this.dataSource.transaction(async manager => {
+      const enrollment = await this.lockEnrollmentOrFail(manager, enrollmentId);
+      if (enrollment.courseStatus === CourseApprovalStatus.APPROVED) {
+        if (dto.courseStatus !== CourseApprovalStatus.APPROVED) {
+          throw new ConflictException('La aprobación académica del curso es definitiva');
+        }
+        return false;
       }
-    } else {
-      enrollment.approvedAt = null;
-    }
 
-    await this.enrollmentsRepository.saveEnrollment(enrollment);
+      const approving = dto.courseStatus === CourseApprovalStatus.APPROVED;
+      if (approving) {
+        if (enrollment.status !== EnrollmentStatus.APPROVED) {
+          throw new ConflictException('Solo se puede aprobar el curso de una inscripción aprobada');
+        }
+        enrollment.finalScore = await this.calculateFinalScore(manager, enrollment);
+        enrollment.approvedAt = new Date();
+        enrollment.certificateCode = enrollment.certificateCode ?? this.generateCertificateCode();
+      } else {
+        enrollment.approvedAt = null;
+      }
+      enrollment.courseStatus = dto.courseStatus;
+      await manager.save(CourseEnrollment, enrollment);
+      return approving;
+    });
 
-    const refreshed = (await this.enrollmentsRepository.findEnrollmentById(
-      enrollment.id,
-    ))!;
-
-    if (!wasApproved && dto.courseStatus === CourseApprovalStatus.APPROVED) {
-      void this.trySendCourseApprovedEmail(refreshed);
-    }
-
+    const refreshed = await this.enrollmentsRepository.findEnrollmentById(enrollmentId);
+    if (!refreshed) throw new NotFoundException('Inscripción no encontrada');
+    if (newlyApproved) void this.trySendCourseApprovedEmail(refreshed);
     return refreshed;
   }
 
@@ -757,7 +795,6 @@ export class CourseEnrollmentsService {
 
     const updated = await this.updateCourseStatus(enrollment.id, {
       courseStatus: dto.courseStatus,
-      finalScore: dto.finalScore,
     });
 
     return {
@@ -869,11 +906,35 @@ export class CourseEnrollmentsService {
     await this.dataSource.transaction(async (manager) => {
       const enrollment = await this.lockEnrollmentOrFail(manager, id);
 
+      if (enrollment.courseStatus === CourseApprovalStatus.APPROVED) {
+        throw new ConflictException('No se puede eliminar una inscripción con el curso aprobado');
+      }
+
+      // El bloqueo de la inscripción impide iniciar nuevos intentos mientras se elimina.
+      const hasAttempts = await manager.exists(EvaluationAttempt, {
+        where: { inscripcionId: enrollment.id },
+      });
+      if (hasAttempts) {
+        throw new ConflictException(
+          'No se puede eliminar una inscripción que contiene intentos de evaluación. Podés cancelarla para conservar el historial académico.',
+        );
+      }
+
       if (!this.isClosed(enrollment.status)) {
         await this.releaseSeat(manager, enrollment.courseId);
       }
 
-      await manager.delete(CourseEnrollment, id);
+      try {
+        await manager.delete(CourseEnrollment, id);
+      } catch (error) {
+        const dbError = (error as { driverError?: { code?: string; table?: string } }).driverError;
+        if (dbError?.code === '23503' && dbError.table === 'evaluation_attempts') {
+          throw new ConflictException(
+            'No se puede eliminar una inscripción que contiene intentos de evaluación. Podés cancelarla para conservar el historial académico.',
+          );
+        }
+        throw error;
+      }
     });
 
     return { id };
