@@ -5,6 +5,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { OAuth2Client } from 'google-auth-library';
 import { NotificationsEmailModule } from '../notifications-email/notifications-email.module';
 import { UsersModule } from '../users/users.module';
+import { PremiumAccessModule } from '../donations/premium-access.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtAuthGuard } from './guards/jwt-auth/jwt-auth.guard';
@@ -16,6 +17,7 @@ import { Session } from './session.entity';
   imports: [
     ConfigModule,
     UsersModule,
+    PremiumAccessModule,
     NotificationsEmailModule,
     TypeOrmModule.forFeature([Session]),
     JwtModule.registerAsync({

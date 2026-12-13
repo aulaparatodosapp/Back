@@ -12,6 +12,7 @@ import { LessonsService } from './lessons.service';
 import { LessonsRepository } from './lessons.repository';
 import { ModulesModule } from '../modules/modules.module';
 import { AuthModule } from '../../auth/auth.module';
+import { PremiumAccessModule } from '../../donations/premium-access.module';
 import { CourseEnrollmentsModule } from '../../course-enrollments/course-enrollments.module';
 
 @Module({
@@ -20,6 +21,7 @@ import { CourseEnrollmentsModule } from '../../course-enrollments/course-enrollm
     ModulesModule,
     AuthModule,
     CourseEnrollmentsModule,
+    PremiumAccessModule,
   ],
   controllers: [
     LessonsController,

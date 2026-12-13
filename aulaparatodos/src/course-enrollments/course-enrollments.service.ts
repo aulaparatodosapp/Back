@@ -7,12 +7,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { InjectRepository } from '@nestjs/typeorm';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { randomBytes } from 'crypto';
-import { Repository } from 'typeorm';
+import { DataSource, EntityManager, Not, Repository } from 'typeorm';
 import { Course } from '../modules/courses/entities/course.entity';
 import { CourseModule } from '../modules/modules/entities/course-module.entity';
 import { NotificationsEmailService } from '../notifications-email/notifications-email.service';
+import type { EnrollmentNotificationStatus } from '../notifications-email/interfaces/mail-payload.interfaces';
 import { User, UserRole } from '../users/user.entity';
 import { CertificatePdfService } from './certificate-pdf.service';
 import { CourseEnrollmentsRepository } from './course-enrollments.repository';
@@ -52,7 +53,207 @@ export class CourseEnrollmentsService {
     private readonly notificationsEmailService: NotificationsEmailService,
     private readonly certificatePdfService: CertificatePdfService,
     private readonly configService: ConfigService,
+    @InjectDataSource()
+    private readonly dataSource: DataSource,
   ) {}
+
+  private isClosed(status: EnrollmentStatus): boolean {
+    return (
+      status === EnrollmentStatus.REJECTED ||
+      status === EnrollmentStatus.CANCELED
+    );
+  }
+
+  // El UPDATE condicional evita que dos aprobaciones simultáneas usen el último cupo
+  private async takeSeat(
+    manager: EntityManager,
+    courseId: string,
+  ): Promise<void> {
+    const result = await manager
+      .createQueryBuilder()
+      .update(Course)
+      .set({ cuposDisponibles: () => '"cuposDisponibles" - 1' })
+      .where('id = :courseId AND "cuposDisponibles" > 0', { courseId })
+      .execute();
+
+    if (!result.affected) {
+      throw new ConflictException('No hay cupos disponibles para este curso');
+    }
+  }
+
+  private async releaseSeat(
+    manager: EntityManager,
+    courseId: string,
+  ): Promise<void> {
+    await manager.increment(Course, { id: courseId }, 'cuposDisponibles', 1);
+  }
+
+  // Crea la inscripción pendiente, que ya reserva un cupo del curso
+  private async createPendingEnrollment(
+    userId: string,
+    courseId: string,
+    modules: CourseModule[],
+  ): Promise<CourseEnrollment> {
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        await this.takeSeat(manager, courseId);
+
+        const saved = await manager.save(
+          manager.create(CourseEnrollment, {
+            userId,
+            courseId,
+            status: EnrollmentStatus.PENDING,
+            courseStatus: CourseApprovalStatus.IN_PROGRESS,
+          }),
+        );
+
+        if (modules.length > 0) {
+          await manager.save(
+            modules.map((mod) =>
+              manager.create(ModuleAccess, {
+                enrollmentId: saved.id,
+                userId,
+                moduleId: mod.id,
+                status: ModuleAccessStatus.PENDING,
+              }),
+            ),
+          );
+        }
+
+        return saved;
+      });
+    } catch (error) {
+      // 23505: dos solicitudes simultáneas chocan contra la restricción única
+      if ((error as { code?: string }).code === '23505') {
+        throw new ConflictException(
+          'El usuario ya se encuentra inscrito en este curso',
+        );
+      }
+      throw error;
+    }
+  }
+
+  private async lockEnrollmentOrFail(
+    manager: EntityManager,
+    id: string,
+  ): Promise<CourseEnrollment> {
+    const enrollment = await manager.findOne(CourseEnrollment, {
+      where: { id },
+      lock: { mode: 'pessimistic_write' },
+    });
+
+    if (!enrollment) {
+      throw new NotFoundException('Inscripción no encontrada');
+    }
+
+    return enrollment;
+  }
+
+  /**
+   * Único camino para cambiar el estado de una inscripción: ajusta los cupos
+   * y el acceso a los módulos en la misma transacción.
+   * Devuelve el estado anterior.
+   */
+  private async changeEnrollmentStatus(
+    enrollmentId: string,
+    nextStatus: EnrollmentStatus,
+    options: { approveModules: boolean; grantedBy: string | null },
+  ): Promise<EnrollmentStatus> {
+    return await this.dataSource.transaction(async (manager) => {
+      const enrollment = await this.lockEnrollmentOrFail(manager, enrollmentId);
+      const previousStatus = enrollment.status;
+
+      if (previousStatus === nextStatus) return previousStatus;
+
+      const heldSeat = !this.isClosed(previousStatus);
+      const holdsSeat = !this.isClosed(nextStatus);
+
+      if (!heldSeat && holdsSeat) {
+        await this.takeSeat(manager, enrollment.courseId);
+      } else if (heldSeat && !holdsSeat) {
+        await this.releaseSeat(manager, enrollment.courseId);
+      }
+
+      await manager.update(CourseEnrollment, enrollmentId, {
+        status: nextStatus,
+        canceledAt:
+          nextStatus === EnrollmentStatus.CANCELED ? new Date() : null,
+      });
+
+      if (nextStatus === EnrollmentStatus.APPROVED) {
+        if (options.approveModules) {
+          await this.approveAllModules(
+            manager,
+            enrollment,
+            previousStatus,
+            options.grantedBy,
+          );
+        }
+      } else {
+        await manager.update(
+          ModuleAccess,
+          { enrollmentId },
+          {
+            status: this.isClosed(nextStatus)
+              ? ModuleAccessStatus.REJECTED
+              : ModuleAccessStatus.PENDING,
+            grantedBy: options.grantedBy,
+            grantedAt: null,
+          },
+        );
+      }
+
+      return previousStatus;
+    });
+  }
+
+  private async approveAllModules(
+    manager: EntityManager,
+    enrollment: CourseEnrollment,
+    previousStatus: EnrollmentStatus,
+    grantedBy: string | null,
+  ): Promise<void> {
+    const grant = {
+      status: ModuleAccessStatus.APPROVED,
+      grantedBy,
+      grantedAt: new Date(),
+    };
+
+    // Desde "pending" se respetan los módulos que el administrador ya rechazó.
+    // Al reactivar una inscripción cerrada se habilitan todos.
+    await manager.update(
+      ModuleAccess,
+      {
+        enrollmentId: enrollment.id,
+        status: this.isClosed(previousStatus)
+          ? Not(ModuleAccessStatus.APPROVED)
+          : ModuleAccessStatus.PENDING,
+      },
+      grant,
+    );
+
+    const modules = await manager.find(CourseModule, {
+      where: { cursoId: enrollment.courseId },
+    });
+    const existing = await manager.find(ModuleAccess, {
+      where: { enrollmentId: enrollment.id },
+    });
+    const existingIds = new Set(existing.map((access) => access.moduleId));
+    const missing = modules.filter((mod) => !existingIds.has(mod.id));
+
+    if (missing.length > 0) {
+      await manager.save(
+        missing.map((mod) =>
+          manager.create(ModuleAccess, {
+            enrollmentId: enrollment.id,
+            userId: enrollment.userId,
+            moduleId: mod.id,
+            ...grant,
+          }),
+        ),
+      );
+    }
+  }
 
   private buildFullName(user: User): string {
     return [user.name, user.lastName].filter(Boolean).join(' ').trim();
@@ -156,13 +357,22 @@ export class CourseEnrollmentsService {
       );
 
     if (existing) {
+      if (this.isClosed(existing.status)) {
+        throw new ConflictException(
+          'La inscripción a este curso fue rechazada o cancelada. Contactá con la administración para retomarlo',
+        );
+      }
+
       if (!dto.moduleId) {
         throw new ConflictException(
           'El usuario ya se encuentra inscrito en este curso',
         );
       }
 
-      await this.ensureModuleBelongsToCourse(dto.moduleId, dto.courseId);
+      const targetModule = await this.ensureModuleBelongsToCourse(
+        dto.moduleId,
+        dto.courseId,
+      );
 
       const existingAccess =
         await this.enrollmentsRepository.findModuleAccessByUserAndModule(
@@ -185,9 +395,15 @@ export class CourseEnrollmentsService {
 
       await this.enrollmentsRepository.saveModuleAccess(newAccess);
 
-      return (await this.enrollmentsRepository.findEnrollmentById(
-        existing.id,
-      ))!;
+      const updatedEnrollment =
+        (await this.enrollmentsRepository.findEnrollmentById(existing.id))!;
+
+      void this.trySendEnrollmentReceivedEmail(
+        updatedEnrollment,
+        targetModule.titulo,
+      );
+
+      return updatedEnrollment;
     }
 
     let modulesToRequest: CourseModule[];
@@ -204,41 +420,30 @@ export class CourseEnrollmentsService {
       });
     }
 
-    const enrollment = this.enrollmentsRepository.createEnrollment({
-      userId: targetUserId,
-      courseId: dto.courseId,
-      status: EnrollmentStatus.PENDING,
-      courseStatus: CourseApprovalStatus.IN_PROGRESS,
-    });
+    const savedEnrollment = await this.createPendingEnrollment(
+      targetUserId,
+      dto.courseId,
+      modulesToRequest,
+    );
 
-    const savedEnrollment =
-      await this.enrollmentsRepository.saveEnrollment(enrollment);
+    const createdEnrollment =
+      (await this.enrollmentsRepository.findEnrollmentById(
+        savedEnrollment.id,
+      ))!;
 
-    if (modulesToRequest.length > 0) {
-      const moduleAccesses = modulesToRequest.map((mod) =>
-        this.enrollmentsRepository.createModuleAccess({
-          enrollmentId: savedEnrollment.id,
-          userId: targetUserId,
-          moduleId: mod.id,
-          status: ModuleAccessStatus.PENDING,
-        }),
-      );
-      await this.enrollmentsRepository.saveModuleAccesses(moduleAccesses);
-    }
+    void this.trySendEnrollmentReceivedEmail(
+      createdEnrollment,
+      dto.moduleId ? modulesToRequest[0]?.titulo : undefined,
+    );
 
-    return (await this.enrollmentsRepository.findEnrollmentById(
-      savedEnrollment.id,
-    ))!;
+    return createdEnrollment;
   }
 
   async findAll(filters: FilterCourseEnrollmentsDto) {
     return await this.enrollmentsRepository.findAllEnrollments(filters);
   }
 
-  async findMyEnrollments(
-    userId: string,
-    filters: FilterCourseEnrollmentsDto,
-  ) {
+  async findMyEnrollments(userId: string, filters: FilterCourseEnrollmentsDto) {
     return await this.enrollmentsRepository.findAllEnrollments({
       ...filters,
       userId,
@@ -263,25 +468,29 @@ export class CourseEnrollmentsService {
   async updateEnrollmentStatus(
     id: string,
     dto: UpdateCourseEnrollmentDto,
+    adminUserId: string | null = null,
   ): Promise<CourseEnrollment> {
-    const enrollment = await this.enrollmentsRepository.findEnrollmentById(id);
+    const previousStatus = await this.changeEnrollmentStatus(id, dto.status, {
+      approveModules: true,
+      grantedBy: adminUserId,
+    });
+    const refreshed =
+      (await this.enrollmentsRepository.findEnrollmentById(id))!;
 
-    if (!enrollment) {
-      throw new NotFoundException('Inscripción no encontrada');
+    if (
+      previousStatus !== EnrollmentStatus.APPROVED &&
+      dto.status === EnrollmentStatus.APPROVED
+    ) {
+      void this.trySendEnrollmentConfirmationEmail(refreshed);
+    } else if (previousStatus !== dto.status) {
+      void this.trySendEnrollmentStatusUpdatedEmail(
+        refreshed,
+        dto.status,
+        previousStatus,
+      );
     }
 
-    const wasPending = enrollment.status === EnrollmentStatus.PENDING;
-    enrollment.status = dto.status;
-    enrollment.canceledAt =
-      dto.status === EnrollmentStatus.CANCELED ? new Date() : null;
-
-    await this.enrollmentsRepository.saveEnrollment(enrollment);
-
-    if (wasPending && dto.status === EnrollmentStatus.APPROVED) {
-      await this.trySendEnrollmentConfirmationEmail(enrollment);
-    }
-
-    return (await this.enrollmentsRepository.findEnrollmentById(id))!;
+    return refreshed;
   }
 
   async updateModuleAccess(
@@ -297,13 +506,36 @@ export class CourseEnrollmentsService {
       throw new NotFoundException('Inscripción no encontrada');
     }
 
-    await this.ensureModuleBelongsToCourse(moduleId, enrollment.courseId);
+    const targetModule = await this.ensureModuleBelongsToCourse(
+      moduleId,
+      enrollment.courseId,
+    );
+
+    const approving = dto.status === ModuleAccessStatus.APPROVED;
+    if (approving && this.isClosed(enrollment.status)) {
+      throw new ConflictException(
+        'La inscripción está rechazada o cancelada. Reactivala antes de habilitar módulos',
+      );
+    }
+
+    // Habilitar un módulo de una inscripción pendiente también la aprueba
+    const approvesEnrollment =
+      approving && enrollment.status === EnrollmentStatus.PENDING;
+    if (approvesEnrollment) {
+      await this.changeEnrollmentStatus(
+        enrollment.id,
+        EnrollmentStatus.APPROVED,
+        { approveModules: false, grantedBy: adminUserId },
+      );
+    }
 
     let access =
       await this.enrollmentsRepository.findModuleAccessByUserAndModule(
         enrollment.userId,
         moduleId,
       );
+
+    const previousAccessStatus = access?.status;
 
     if (!access) {
       access = this.enrollmentsRepository.createModuleAccess({
@@ -323,17 +555,19 @@ export class CourseEnrollmentsService {
     const savedAccess =
       await this.enrollmentsRepository.saveModuleAccess(access);
 
-    if (
-      dto.status === ModuleAccessStatus.APPROVED &&
-      enrollment.status === EnrollmentStatus.PENDING
-    ) {
-      enrollment.status = EnrollmentStatus.APPROVED;
-      await this.enrollmentsRepository.saveEnrollment(enrollment);
-      await this.trySendEnrollmentConfirmationEmail(enrollment);
-    }
-
     const refreshedEnrollment =
       (await this.enrollmentsRepository.findEnrollmentById(enrollment.id))!;
+
+    if (approvesEnrollment) {
+      void this.trySendEnrollmentConfirmationEmail(refreshedEnrollment);
+    } else if (previousAccessStatus !== dto.status) {
+      void this.trySendEnrollmentStatusUpdatedEmail(
+        refreshedEnrollment,
+        dto.status,
+        previousAccessStatus,
+        targetModule.titulo,
+      );
+    }
 
     return {
       enrollment: refreshedEnrollment,
@@ -350,6 +584,15 @@ export class CourseEnrollmentsService {
 
     if (!enrollment) {
       throw new NotFoundException('Inscripción no encontrada');
+    }
+
+    if (
+      dto.courseStatus === CourseApprovalStatus.APPROVED &&
+      enrollment.status !== EnrollmentStatus.APPROVED
+    ) {
+      throw new ConflictException(
+        'Solo se puede aprobar el curso de una inscripción aprobada',
+      );
     }
 
     const wasApproved =
@@ -372,11 +615,12 @@ export class CourseEnrollmentsService {
 
     await this.enrollmentsRepository.saveEnrollment(enrollment);
 
-    const refreshed =
-      (await this.enrollmentsRepository.findEnrollmentById(enrollment.id))!;
+    const refreshed = (await this.enrollmentsRepository.findEnrollmentById(
+      enrollment.id,
+    ))!;
 
     if (!wasApproved && dto.courseStatus === CourseApprovalStatus.APPROVED) {
-      await this.trySendCourseApprovedEmail(refreshed);
+      void this.trySendCourseApprovedEmail(refreshed);
     }
 
     return refreshed;
@@ -399,33 +643,30 @@ export class CourseEnrollmentsService {
         dto.courseId,
       );
 
+    const approving = statusToApply === ModuleAccessStatus.APPROVED;
     let shouldNotifyApproval = false;
+    let isNewPendingEnrollment = false;
 
     if (!enrollment) {
-      const initialEnrollmentStatus =
-        statusToApply === ModuleAccessStatus.APPROVED
-          ? EnrollmentStatus.APPROVED
-          : EnrollmentStatus.PENDING;
-
-      const created = this.enrollmentsRepository.createEnrollment({
-        userId: dto.userId,
-        courseId: dto.courseId,
-        status: initialEnrollmentStatus,
-        courseStatus: CourseApprovalStatus.IN_PROGRESS,
-      });
-
-      const saved = await this.enrollmentsRepository.saveEnrollment(created);
+      const saved = await this.createPendingEnrollment(
+        dto.userId,
+        dto.courseId,
+        [],
+      );
       enrollment = (await this.enrollmentsRepository.findEnrollmentById(
         saved.id,
       ))!;
-      shouldNotifyApproval =
-        initialEnrollmentStatus === EnrollmentStatus.APPROVED;
-    } else if (
-      statusToApply === ModuleAccessStatus.APPROVED &&
-      enrollment.status === EnrollmentStatus.PENDING
-    ) {
-      enrollment.status = EnrollmentStatus.APPROVED;
-      await this.enrollmentsRepository.saveEnrollment(enrollment);
+      isNewPendingEnrollment = true;
+    } else if (approving && this.isClosed(enrollment.status)) {
+      throw new ConflictException('La inscripción está rechazada o cancelada');
+    }
+
+    if (approving && enrollment.status === EnrollmentStatus.PENDING) {
+      await this.changeEnrollmentStatus(
+        enrollment.id,
+        EnrollmentStatus.APPROVED,
+        { approveModules: false, grantedBy: null },
+      );
       shouldNotifyApproval = true;
     }
 
@@ -475,8 +716,18 @@ export class CourseEnrollmentsService {
       enrollment.id,
     ))!;
 
+    const moduleTitle = dto.moduleId ? targetModules[0]?.titulo : undefined;
     if (shouldNotifyApproval) {
-      await this.trySendEnrollmentConfirmationEmail(refreshed);
+      void this.trySendEnrollmentConfirmationEmail(refreshed);
+    } else if (isNewPendingEnrollment) {
+      void this.trySendEnrollmentReceivedEmail(refreshed, moduleTitle);
+    } else {
+      void this.trySendEnrollmentStatusUpdatedEmail(
+        refreshed,
+        statusToApply,
+        undefined,
+        moduleTitle,
+      );
     }
 
     return {
@@ -615,14 +866,72 @@ export class CourseEnrollmentsService {
   }
 
   async remove(id: string): Promise<{ id: string }> {
-    const enrollment = await this.enrollmentsRepository.findEnrollmentById(id);
+    await this.dataSource.transaction(async (manager) => {
+      const enrollment = await this.lockEnrollmentOrFail(manager, id);
 
-    if (!enrollment) {
-      throw new NotFoundException('Inscripción no encontrada');
-    }
+      if (!this.isClosed(enrollment.status)) {
+        await this.releaseSeat(manager, enrollment.courseId);
+      }
 
-    await this.enrollmentsRepository.removeEnrollment(enrollment);
+      await manager.delete(CourseEnrollment, id);
+    });
+
     return { id };
+  }
+
+  private async trySendEnrollmentReceivedEmail(
+    enrollment: CourseEnrollment,
+    moduleTitle?: string,
+  ): Promise<void> {
+    if (!enrollment.user?.email || !enrollment.course?.titulo) return;
+
+    try {
+      const baseUrl = this.getFrontendBaseUrl();
+      await this.notificationsEmailService.sendEnrollmentReceived(
+        enrollment.user.email,
+        {
+          userName: this.buildFullName(enrollment.user),
+          courseTitle: enrollment.course.titulo,
+          status: enrollment.status,
+          enrollmentDate: enrollment.enrolledAt ?? new Date(),
+          courseUrl: `${baseUrl}/cursos/${enrollment.course.id}`,
+          moduleTitle,
+        },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo enviar el correo de solicitud recibida (${enrollment.id}): ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
+  }
+
+  private async trySendEnrollmentStatusUpdatedEmail(
+    enrollment: CourseEnrollment,
+    status: EnrollmentNotificationStatus,
+    previousStatus?: EnrollmentNotificationStatus,
+    moduleTitle?: string,
+  ): Promise<void> {
+    if (!enrollment.user?.email || !enrollment.course?.titulo) return;
+
+    try {
+      const baseUrl = this.getFrontendBaseUrl();
+      await this.notificationsEmailService.sendEnrollmentStatusUpdated(
+        enrollment.user.email,
+        {
+          userName: this.buildFullName(enrollment.user),
+          courseTitle: enrollment.course.titulo,
+          status,
+          previousStatus,
+          moduleTitle,
+          updatedAt: new Date(),
+          courseUrl: `${baseUrl}/cursos/${enrollment.course.id}`,
+        },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo enviar el correo de actualización de estado (${enrollment.id}): ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private async trySendEnrollmentConfirmationEmail(
@@ -638,7 +947,7 @@ export class CourseEnrollmentsService {
           userName: this.buildFullName(enrollment.user),
           courseTitle: enrollment.course.titulo,
           enrollmentDate: enrollment.enrolledAt ?? new Date(),
-          courseUrl: `${baseUrl}/courses/${enrollment.course.id}`,
+          courseUrl: `${baseUrl}/cursos/${enrollment.course.id}`,
         },
       );
     } catch (error) {
@@ -655,17 +964,46 @@ export class CourseEnrollmentsService {
 
     try {
       const baseUrl = this.getFrontendBaseUrl();
+      const studentName = this.buildFullName(enrollment.user);
+      const completionDate = enrollment.approvedAt ?? new Date();
+      const finalScore =
+        enrollment.finalScore !== null
+          ? Number(enrollment.finalScore)
+          : undefined;
+
+      let certificatePdfBase64: string | undefined;
+      let certificateFileName: string | undefined;
+
+      if (enrollment.certificateCode) {
+        try {
+          const pdfBuffer = await this.certificatePdfService.generatePdf({
+            studentName,
+            courseTitle: enrollment.course.titulo,
+            courseHours: enrollment.course.duracionHoras,
+            approvedAt: completionDate,
+            certificateCode: enrollment.certificateCode,
+            finalScore: finalScore ?? null,
+          });
+          certificatePdfBase64 = pdfBuffer.toString('base64');
+          certificateFileName = `certificado-${enrollment.certificateCode}.pdf`;
+        } catch (pdfError) {
+          this.logger.warn(
+            `No se pudo generar el PDF adjunto para el correo (${enrollment.id}): ${pdfError instanceof Error ? pdfError.message : String(pdfError)}`,
+          );
+        }
+      }
+
       await this.notificationsEmailService.sendCourseApproved(
         enrollment.user.email,
         {
-          studentName: this.buildFullName(enrollment.user),
+          studentName,
           courseTitle: enrollment.course.titulo,
-          completionDate: enrollment.approvedAt ?? new Date(),
-          finalScore:
-            enrollment.finalScore !== null
-              ? Number(enrollment.finalScore)
-              : undefined,
-          certificateUrl: `${baseUrl}/courses/${enrollment.course.id}/certificate`,
+          completionDate,
+          finalScore,
+          certificateCode: enrollment.certificateCode ?? undefined,
+          certificateUrl: `${baseUrl}/cursos/${enrollment.course.id}/certificado`,
+          certificatePdfBase64,
+          certificateFileName,
         },
       );
     } catch (error) {

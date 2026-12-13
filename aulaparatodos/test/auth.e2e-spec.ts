@@ -23,6 +23,7 @@ import type { App } from 'supertest/types';
 import { DataSource } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { AuthModule } from '../src/auth/auth.module';
+import { Donation } from '../src/donations/entities/donation.entity';
 import { Session } from '../src/auth/session.entity';
 import { User, UserRole } from '../src/users/user.entity';
 
@@ -146,7 +147,7 @@ describe('Autenticacion (e2e)', () => {
       password: settings.DB_PASSWORD,
       database: settings.DB_NAME,
       schema,
-      entities: [User, Session],
+      entities: [User, Session, Donation],
       synchronize: false,
     });
     await dataSource.initialize();
@@ -156,7 +157,7 @@ describe('Autenticacion (e2e)', () => {
     const moduleFixture = await Test.createTestingModule({
       imports: [
         ConfigModule.forRoot({ isGlobal: true }),
-        TypeOrmModule.forRoot({ type: 'postgres', entities: [User, Session] }),
+        TypeOrmModule.forRoot({ type: 'postgres', entities: [User, Session, Donation] }),
         AuthModule,
       ],
     })
@@ -588,6 +589,7 @@ describe('Autenticacion (e2e)', () => {
       .expect(200);
 
     expect(response.body).toEqual({
+      hasPremiumAccess: false,
       id: payload.sub,
       name: 'Usuario',
       email,
@@ -689,7 +691,7 @@ describe('Autenticacion (e2e)', () => {
       .set('Authorization', 'Bearer ' + token)
       .expect(200);
 
-    expect(response.body).toEqual(user);
+    expect(response.body).toEqual({ ...user, hasPremiumAccess: false });
     expect(response.body).not.toHaveProperty('passwordHash');
     expect(response.body).not.toHaveProperty('googleId');
 
@@ -713,7 +715,9 @@ describe('Autenticacion (e2e)', () => {
       .send({ name: 'Nombre actualizado' })
       .expect(200);
 
-    expect(response.body).toEqual({ ...user, name: 'Nombre actualizado' });
+    expect(response.body).toEqual({ ...user, name: 'Nombre actualizado',
+      hasPremiumAccess: false,
+    });
     expect(
       await database().getRepository(User).findOneBy({ id: user.id }),
     ).toMatchObject({ role: UserRole.ALUMNO, googleId: null });
@@ -731,7 +735,11 @@ describe('Autenticacion (e2e)', () => {
       .send({ email: email.toUpperCase() })
       .expect(200);
 
-    expect(response.body).toEqual({ ...user, email });
+    expect(response.body).toEqual({
+      ...user,
+      email,
+      hasPremiumAccess: false,
+    });
     await login(email);
     await request(server())
       .post('/auth/login')
@@ -786,6 +794,7 @@ describe('Autenticacion (e2e)', () => {
       .expect(200);
 
     expect(response.body).toEqual({
+      hasPremiumAccess: false,
       ...user,
       phoneCountryCode: '+56',
       phone: '961234567',

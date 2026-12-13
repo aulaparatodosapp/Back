@@ -25,6 +25,7 @@ import { AuthService } from '../src/auth/auth.service';
 import { JwtAuthGuard } from '../src/auth/guards/jwt-auth/jwt-auth.guard';
 import { RolesGuard } from '../src/auth/guards/roles/roles.guard';
 import { ProfileController } from '../src/auth/profile.controller';
+import { PremiumAccessService } from '../src/donations/premium-access.service';
 import { Session } from '../src/auth/session.entity';
 import type { PasswordResetPayload } from '../src/notifications-email/interfaces/password-reset-payload.interface';
 import {
@@ -271,6 +272,10 @@ describe('Recuperación de contraseña (e2e sin servicios externos)', () => {
           }),
         },
         { provide: OAuth2Client, useValue: {} },
+        {
+          provide: PremiumAccessService,
+          useValue: { hasPremiumAccess: () => Promise.resolve(false) },
+        },
         {
           provide: NotificationsEmailService,
           useValue: {

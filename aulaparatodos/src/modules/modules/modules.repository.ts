@@ -12,6 +12,14 @@ import {
 import { CourseModule } from './entities/course-module.entity';
 import { Course } from '../courses/entities/course.entity';
 import { UpdateModuleDto } from './dto/modules.dto';
+import {
+    CourseEnrollment,
+    EnrollmentStatus,
+} from '../../course-enrollments/entities/course-enrollment.entity';
+import {
+    ModuleAccess,
+    ModuleAccessStatus,
+} from '../../course-enrollments/entities/module-access.entity';
 
 @Injectable()
 export class ModulesRepository {
@@ -29,14 +37,31 @@ export class ModulesRepository {
                 const repository =
                     manager.getRepository(CourseModule);
 
-                await this.lockCourse(
-                    manager,
-                    data.cursoId!,
+                const courseId = data.cursoId;
+
+                if (!courseId) {
+                    throw new BadRequestException(
+                        'El módulo debe pertenecer a un curso',
+                    );
+                }
+
+                // Primero bloqueamos las inscripciones y después
+                // el curso para respetar el orden de bloqueos.
+                const enrollments = await manager.find(
+                    CourseEnrollment,
+                    {
+                        where: { courseId },
+                        lock: {
+                            mode: 'pessimistic_write',
+                        },
+                    },
                 );
+
+                await this.lockCourse(manager, courseId);
 
                 const total = await repository.count({
                     where: {
-                        cursoId: data.cursoId,
+                        cursoId: courseId,
                     },
                 });
 
@@ -48,7 +73,15 @@ export class ModulesRepository {
 
                 const modulo = repository.create(data);
 
-                return await repository.save(modulo);
+                const saved = await repository.save(modulo);
+
+                await this.grantToEnrollments(
+                    manager,
+                    saved.id,
+                    enrollments,
+                );
+
+                return saved;
             },
         );
     }
@@ -128,6 +161,7 @@ export class ModulesRepository {
 
                 if (newOrder !== currentModule.orden) {
                     modules.splice(currentIndex, 1);
+
                     modules.splice(
                         newOrder - 1,
                         0,
@@ -175,6 +209,7 @@ export class ModulesRepository {
                     );
                 }
 
+                // Verificar que el módulo no contenga clases.
                 const lessonsResult = await repository
                     .createQueryBuilder('module')
                     .innerJoin('module.clases', 'lesson')
@@ -192,6 +227,7 @@ export class ModulesRepository {
                     );
                 }
 
+                // Verificar que el módulo no contenga evaluaciones.
                 const evaluationsResult = await repository
                     .createQueryBuilder('module')
                     .innerJoin(
@@ -253,6 +289,49 @@ export class ModulesRepository {
         return Number(result?.total ?? 0);
     }
 
+    /**
+     * Un módulo agregado después de la inscripción también
+     * le corresponde al alumno.
+     *
+     * Queda habilitado si la inscripción está aprobada
+     * y pendiente si todavía no se resolvió.
+     *
+     * Las inscripciones rechazadas o canceladas reciben
+     * el acceso al reactivarse.
+     */
+    private async grantToEnrollments(
+        manager: EntityManager,
+        moduleId: string,
+        enrollments: CourseEnrollment[],
+    ): Promise<void> {
+        const accesses = enrollments
+            .filter(
+                ({ status }) =>
+                    status === EnrollmentStatus.APPROVED ||
+                    status === EnrollmentStatus.PENDING,
+            )
+            .map(({ id, userId, status }) => {
+                const approved =
+                    status === EnrollmentStatus.APPROVED;
+
+                return manager.create(ModuleAccess, {
+                    enrollmentId: id,
+                    userId,
+                    moduleId,
+                    status: approved
+                        ? ModuleAccessStatus.APPROVED
+                        : ModuleAccessStatus.PENDING,
+                    grantedAt: approved
+                        ? new Date()
+                        : null,
+                });
+            });
+
+        if (accesses.length > 0) {
+            await manager.save(accesses);
+        }
+    }
+
     private async lockCourse(
         manager: EntityManager,
         courseId: string,
@@ -289,6 +368,7 @@ export class ModulesRepository {
             modules.length,
         );
 
+        // Asignamos posiciones temporales sin duplicados.
         for (let i = 0; i < modules.length; i++) {
             await repository.update(
                 modules[i].id,
@@ -298,6 +378,7 @@ export class ModulesRepository {
             );
         }
 
+        // Asignamos las posiciones definitivas.
         for (let i = 0; i < modules.length; i++) {
             modules[i].orden = i + 1;
 

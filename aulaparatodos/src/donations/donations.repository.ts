@@ -139,38 +139,39 @@ export class DonationsRepository {
     }
 
     switch (event.type) {
-      case 'checkout.session.completed': {
-        const session = event.data.object as Stripe.Checkout.Session;
-        await this.markCheckoutCompleted(stripe, session);
+      // Con medios de pago diferidos la sesión se completa antes de cobrar:
+      // markCheckoutPaid solo confirma cuando payment_status es "paid"
+      case 'checkout.session.completed':
+      case 'checkout.session.async_payment_succeeded': {
+        await this.markCheckoutPaid(stripe, event.data.object);
         break;
       }
-      case 'checkout.session.expired': {
-        const session = event.data.object as Stripe.Checkout.Session;
-        await this.updateStatusBySessionId(
-          session.id,
-          DonationStatus.CANCELED,
-        );
-        break;
-      }
-      case 'payment_intent.payment_failed': {
-        const paymentIntent = event.data.object as Stripe.PaymentIntent;
-        await this.updateStatusByPaymentIntentId(
-          paymentIntent.id,
+      case 'checkout.session.async_payment_failed': {
+        await this.closePendingBySessionId(
+          event.data.object.id,
           DonationStatus.FAILED,
         );
         break;
       }
+      case 'checkout.session.expired': {
+        await this.closePendingBySessionId(
+          event.data.object.id,
+          DonationStatus.CANCELED,
+        );
+        break;
+      }
       case 'charge.refunded': {
-        const charge = event.data.object as Stripe.Charge;
-        const paymentIntentId =
-          typeof charge.payment_intent === 'string'
-            ? charge.payment_intent
-            : charge.payment_intent?.id;
-        if (paymentIntentId) {
-          await this.updateStatusByPaymentIntentId(
-            paymentIntentId,
-            DonationStatus.REFUNDED,
-          );
+        // "refunded" solo es true si se devolvió el total: un parcial no quita nada
+        const charge = event.data.object;
+        if (charge.refunded) {
+          await this.revoke(stripe, this.getId(charge.payment_intent));
+        }
+        break;
+      }
+      case 'charge.dispute.closed': {
+        const dispute = event.data.object;
+        if (dispute.status === 'lost') {
+          await this.revoke(stripe, this.getId(dispute.payment_intent));
         }
         break;
       }
@@ -184,19 +185,40 @@ export class DonationsRepository {
     };
   }
 
-  private async markCheckoutCompleted(
-    stripe: Stripe,
+  private getId(value: string | { id: string } | null): string | null {
+    return typeof value === 'string' ? value : (value?.id ?? null);
+  }
+
+  private async findBySession(
     session: Stripe.Checkout.Session,
-  ): Promise<void> {
-    let donation = await this.donationRepository.findOne({
+  ): Promise<Donation | null> {
+    const donation = await this.donationRepository.findOne({
       where: { stripeSessionId: session.id },
     });
 
-    if (!donation && session.metadata?.donationId) {
-      donation = await this.donationRepository.findOne({
-        where: { id: session.metadata.donationId },
-      });
+    if (donation || !session.metadata?.donationId) return donation;
+
+    return await this.donationRepository.findOne({
+      where: { id: session.metadata.donationId },
+    });
+  }
+
+  /**
+   * Único camino a "succeeded", y solo desde "pending": un evento repetido o
+   * fuera de orden nunca revive una donación reembolsada, fallida o cancelada.
+   */
+  private async markCheckoutPaid(
+    stripe: Stripe,
+    session: Stripe.Checkout.Session,
+  ): Promise<void> {
+    if (session.payment_status !== 'paid') {
+      this.logger.log(
+        `Sesión ${session.id} completada sin pago acreditado todavía`,
+      );
+      return;
     }
+
+    const donation = await this.findBySession(session);
 
     if (!donation) {
       this.logger.warn(
@@ -205,24 +227,17 @@ export class DonationsRepository {
       return;
     }
 
-    if (donation.status === DonationStatus.SUCCEEDED) {
+    if (donation.status !== DonationStatus.PENDING) {
       this.logger.log(
-        `Donación ${donation.id} ya había sido confirmada previamente. Se omite reprocesamiento.`,
+        `Donación ${donation.id} ya está en "${donation.status}". Se omite la confirmación.`,
       );
       return;
     }
 
-    const paymentIntentId =
-      typeof session.payment_intent === 'string'
-        ? session.payment_intent
-        : (session.payment_intent?.id ?? null);
+    const paymentIntentId = this.getId(session.payment_intent);
+    let receiptUrl = donation.receiptUrl;
+    let refunded = false;
 
-    const customerId =
-      typeof session.customer === 'string'
-        ? session.customer
-        : (session.customer?.id ?? null);
-
-    let receiptUrl: string | null = donation.receiptUrl;
     if (paymentIntentId) {
       const paymentIntent = await stripe.paymentIntents.retrieve(
         paymentIntentId,
@@ -231,64 +246,91 @@ export class DonationsRepository {
       const latestCharge = paymentIntent.latest_charge;
       if (latestCharge && typeof latestCharge !== 'string') {
         receiptUrl = latestCharge.receipt_url ?? receiptUrl;
+        refunded = latestCharge.refunded;
       }
     }
 
-    donation.status = DonationStatus.SUCCEEDED;
-    donation.stripeSessionId = session.id;
-    donation.stripePaymentIntentId = paymentIntentId;
-    donation.stripeCustomerId = customerId;
-    donation.donorEmail =
-      session.customer_details?.email || donation.donorEmail;
-    donation.donorName = session.customer_details?.name || donation.donorName;
-    donation.receiptUrl = receiptUrl;
-    donation.donatedAt = new Date();
+    const changes = {
+      status: refunded ? DonationStatus.REFUNDED : DonationStatus.SUCCEEDED,
+      stripeSessionId: session.id,
+      stripePaymentIntentId: paymentIntentId,
+      stripeCustomerId: this.getId(session.customer),
+      donorEmail: session.customer_details?.email || donation.donorEmail,
+      donorName: session.customer_details?.name || donation.donorName,
+      receiptUrl,
+      donatedAt: new Date(),
+    };
 
-    await this.donationRepository.save(donation);
+    // La condición sobre el estado evita pisar un reembolso simultáneo
+    // y enviar dos veces el comprobante
+    const result = await this.donationRepository.update(
+      { id: donation.id, status: DonationStatus.PENDING },
+      changes,
+    );
+
+    if (!result.affected || refunded) return;
+
     this.logger.log(
       `Donación ${donation.id} confirmada vía webhook de Stripe.`,
     );
 
-    if (donation.donorEmail) {
+    if (changes.donorEmail) {
       void this.notificationsEmailService.sendDonationReceipt(
-        donation.donorEmail,
+        changes.donorEmail,
         {
-          donorName: donation.donorName ?? undefined,
+          donorName: changes.donorName ?? undefined,
           amount: Number(donation.amount),
-          dateDonor: donation.donatedAt ?? undefined,
-          paymentId: donation.stripePaymentIntentId || donation.id,
-          receiptUrl: donation.receiptUrl ?? undefined,
+          dateDonor: changes.donatedAt,
+          paymentId: paymentIntentId || donation.id,
+          receiptUrl: receiptUrl ?? undefined,
         },
       );
     }
   }
 
-  private async updateStatusBySessionId(
+  private async closePendingBySessionId(
     sessionId: string,
     status: DonationStatus,
   ): Promise<void> {
-    const donation = await this.donationRepository.findOne({
-      where: { stripeSessionId: sessionId },
-    });
-    if (!donation) {
-      return;
-    }
-    donation.status = status;
-    await this.donationRepository.save(donation);
+    await this.donationRepository.update(
+      { stripeSessionId: sessionId, status: DonationStatus.PENDING },
+      { status },
+    );
   }
 
-  private async updateStatusByPaymentIntentId(
-    paymentIntentId: string,
-    status: DonationStatus,
+  // Reembolso total o contracargo perdido. Es definitivo.
+  private async revoke(
+    stripe: Stripe,
+    paymentIntentId: string | null,
   ): Promise<void> {
-    const donation = await this.donationRepository.findOne({
+    if (!paymentIntentId) return;
+
+    let donation = await this.donationRepository.findOne({
       where: { stripePaymentIntentId: paymentIntentId },
     });
+
+    // Si llega antes que la confirmación todavía no conocemos el pago:
+    // se busca la donación a través de la sesión de checkout
     if (!donation) {
+      const sessions = await stripe.checkout.sessions.list({
+        payment_intent: paymentIntentId,
+        limit: 1,
+      });
+      const session = sessions.data[0];
+      donation = session ? await this.findBySession(session) : null;
+    }
+
+    if (!donation) {
+      this.logger.warn(
+        `No se encontró la donación del pago ${paymentIntentId}`,
+      );
       return;
     }
-    donation.status = status;
-    await this.donationRepository.save(donation);
+
+    await this.donationRepository.update(donation.id, {
+      status: DonationStatus.REFUNDED,
+      stripePaymentIntentId: paymentIntentId,
+    });
   }
 
   async findAll(
