@@ -124,6 +124,7 @@ export class LessonProgressService {
           const hasPremiumAccess =
             await this.premiumAccessService.hasPremiumAccess(
               userId,
+              manager,
             );
 
           if (!hasPremiumAccess) {

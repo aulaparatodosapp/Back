@@ -11,6 +11,7 @@ import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
 import { randomBytes } from 'crypto';
 import { DataSource, EntityManager, Not, Repository } from 'typeorm';
 import { Course } from '../modules/courses/entities/course.entity';
+import { LessonProgress } from '../modules/lesson-progress/entities/lesson-progress.entity';
 import { Evaluation } from '../modules/evaluations/entities/evaluation.entity';
 import { EvaluationAttemptStatus } from '../modules/evaluations/enums/evaluation-attempt-status.enum';
 import { EvaluationAttempt } from '../modules/evaluations/entities/evaluation-attempt.entity';
@@ -920,6 +921,15 @@ export class CourseEnrollmentsService {
         );
       }
 
+      const hasProgress = await manager.exists(LessonProgress, {
+        where: { inscripcionId: enrollment.id },
+      });
+      if (hasProgress) {
+        throw new ConflictException(
+          'No se puede eliminar una inscripción con progreso registrado. Podés cancelarla para conservar el historial.',
+        );
+      }
+
       if (!this.isClosed(enrollment.status)) {
         await this.releaseSeat(manager, enrollment.courseId);
       }
@@ -931,6 +941,11 @@ export class CourseEnrollmentsService {
         if (dbError?.code === '23503' && dbError.table === 'evaluation_attempts') {
           throw new ConflictException(
             'No se puede eliminar una inscripción que contiene intentos de evaluación. Podés cancelarla para conservar el historial académico.',
+          );
+        }
+        if (dbError?.code === '23503' && dbError.table === 'lesson_progress') {
+          throw new ConflictException(
+            'No se puede eliminar una inscripción con progreso registrado. Podés cancelarla para conservar el historial.',
           );
         }
         throw error;
