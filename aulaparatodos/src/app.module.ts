@@ -17,6 +17,7 @@ import { DonationsModule } from './donations/donations.module';
 import { NotificationsEmailModule } from './notifications-email/notifications-email.module';
 import { CourseEnrollmentsModule } from './course-enrollments/course-enrollments.module';
 import { EvaluationsModule } from './modules/evaluations/evaluations.module';
+import { LessonProgressModule } from './modules/lesson-progress/lesson-progress.module';
 import { typeOrmConfig } from './config/typeorm.config';
 
 @Module({
@@ -46,6 +47,7 @@ import { typeOrmConfig } from './config/typeorm.config';
         NotificationsEmailModule,
         CourseEnrollmentsModule,
         EvaluationsModule,
+        LessonProgressModule,
     ],
     controllers: [AppController],
     providers: [AppService],

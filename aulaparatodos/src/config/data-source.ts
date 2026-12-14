@@ -21,6 +21,8 @@ import { QuestionOption } from '../modules/evaluations/entities/question-option.
 import { EvaluationAttempt } from '../modules/evaluations/entities/evaluation-attempt.entity';
 import { StudentAnswer } from '../modules/evaluations/entities/student-answer.entity';
 
+import { LessonProgress } from '../modules/lesson-progress/entities/lesson-progress.entity';
+
 config({
     path: ['.env.development.local', '.env'],
 });
@@ -43,6 +45,7 @@ export default new DataSource({
         QuestionOption,
         EvaluationAttempt,
         StudentAnswer,
+        LessonProgress,
     ],
     migrations: [
         __dirname + '/../migrations/*{.ts,.js}',
