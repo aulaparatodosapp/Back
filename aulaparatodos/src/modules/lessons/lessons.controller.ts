@@ -1,4 +1,3 @@
-
 import {
   Body,
   Controller,
@@ -39,6 +38,7 @@ import { LessonsService } from './lessons.service';
 import {
   CreateLessonDto,
   UpdateLessonDto,
+  PublicLessonDto,
 } from './dto/lessons.dto';
 
 const publicLessonExample = {
@@ -111,7 +111,36 @@ export class LessonsController {
     );
   }
 
-  // Listado público
+  // Listado público del temario
+  @Get('modules/:moduleId/lessons/preview')
+  @ApiOperation({
+    summary: 'Consultar los títulos públicos de las clases',
+    description:
+      'No requiere autenticación ni inscripción. Solo devuelve los campos públicos de las clases de un módulo de un curso activo, sin descripción, contenido ni URL de video.',
+  })
+  @ApiParam({
+    name: 'moduleId',
+    description: 'UUID del módulo educativo',
+    schema: { type: 'string', format: 'uuid' },
+  })
+  @ApiOkResponse({
+    description: 'Temario público ordenado correctamente',
+    type: PublicLessonDto,
+    isArray: true,
+  })
+  @ApiNotFoundResponse({
+    description: 'Módulo no encontrado o curso inactivo',
+  })
+  @ApiBadRequestResponse({
+    description: 'UUID del módulo inválido',
+  })
+  async findPublicByModule(
+    @Param('moduleId', ParseUUIDPipe) moduleId: string,
+  ): Promise<PublicLessonDto[]> {
+    return await this.lessonsService.findPublicByModule(moduleId);
+  }
+
+  // Listado protegido para alumnos
   @Get('modules/:moduleId/lessons')
   @UseGuards(JwtAuthGuard, ModuleAccessGuard)
   @ModuleAccessParam({ paramName: 'moduleId', type: 'module' })
@@ -154,7 +183,7 @@ export class LessonsController {
     return await this.lessonsService.findByModule(moduleId, req.user.sub);
   }
 
-  // Detalle público
+  // Detalle protegido para alumnos
   @Get('lessons/:id')
   @UseGuards(JwtAuthGuard, ModuleAccessGuard)
   @ModuleAccessParam({ paramName: 'id', type: 'lesson' })
@@ -374,4 +403,5 @@ export class AdminLessonsController {
     return await this.lessonsService.findOneAdmin(id);
   }
 }
+
 

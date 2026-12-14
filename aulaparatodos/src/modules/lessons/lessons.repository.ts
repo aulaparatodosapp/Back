@@ -10,7 +10,11 @@ import { DataSource, EntityManager, Repository } from 'typeorm';
 import { Lesson } from './entities/lesson.entity';
 import { CourseModule } from '../modules/entities/course-module.entity';
 import { Course } from '../courses/entities/course.entity';
-import { UpdateLessonDto } from './dto/lessons.dto';
+
+import {
+  UpdateLessonDto,
+  PublicLessonDto,
+} from './dto/lessons.dto';
 
 @Injectable()
 export class LessonsRepository {
@@ -45,6 +49,41 @@ export class LessonsRepository {
 
       return await repository.save(lesson);
     });
+  }
+
+  // Listado público sin contenido educativo
+  async findPublicByModule(
+    moduleId: string,
+  ): Promise<PublicLessonDto[]> {
+    const lessons = await this.repository.find({
+      select: {
+        id: true,
+        moduloId: true,
+        titulo: true,
+        esPremium: true,
+        orden: true,
+      },
+      where: {
+        moduloId: moduleId,
+        modulo: {
+          curso: {
+            activo: true,
+          },
+        },
+      },
+      order: {
+        orden: 'ASC',
+        id: 'ASC',
+      },
+    });
+
+    return lessons.map((lesson) => ({
+      id: lesson.id,
+      moduloId: lesson.moduloId,
+      titulo: lesson.titulo,
+      esPremium: lesson.esPremium,
+      orden: lesson.orden,
+    }));
   }
 
   async findByModule(
