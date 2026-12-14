@@ -118,3 +118,38 @@ export class UpdateLessonDto extends PartialType(
   CreateLessonDto,
   { skipNullProperties: false },
 ) {}
+
+export class PublicLessonDto {
+  @ApiProperty({
+    description: 'UUID de la clase',
+    format: 'uuid',
+    example: '0967f3e7-04d8-4b39-b335-41c733bc2262',
+  })
+  id!: string;
+
+  @ApiProperty({
+    description: 'UUID del módulo educativo',
+    format: 'uuid',
+    example: 'd91d3755-c929-4863-be37-51a519e52a24',
+  })
+  moduloId!: string;
+
+  @ApiProperty({
+    description: 'Título de la clase',
+    example: 'Introducción a las variables',
+  })
+  titulo!: string;
+
+  @ApiProperty({
+    description: 'Indica si la clase requiere acceso premium',
+    example: false,
+  })
+  esPremium!: boolean;
+
+  @ApiProperty({
+    description: 'Posición de la clase dentro del módulo',
+    example: 1,
+    minimum: 1,
+  })
+  orden!: number;
+}

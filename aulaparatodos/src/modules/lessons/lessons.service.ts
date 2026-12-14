@@ -11,6 +11,7 @@ import { PremiumAccessService } from '../../donations/premium-access.service';
 import {
   CreateLessonDto,
   UpdateLessonDto,
+  PublicLessonDto,
 } from './dto/lessons.dto';
 
 import { Lesson } from './entities/lesson.entity';
@@ -36,6 +37,17 @@ export class LessonsService {
       moduloId: courseModule.id,
       modulo: courseModule,
     });
+  }
+
+  // Listado público del temario de un módulo
+  async findPublicByModule(
+    moduleId: string,
+  ): Promise<PublicLessonDto[]> {
+    await this.modulesService.findOne(moduleId);
+
+    return await this.lessonsRepository.findPublicByModule(
+      moduleId,
+    );
   }
 
   // Listado para alumnos (el guard ya verificó el acceso al módulo)
