@@ -12,6 +12,7 @@ import { User } from '../users/user.entity';
 import { Session } from '../auth/session.entity';
 import { CourseEnrollment } from '../course-enrollments/entities/course-enrollment.entity';
 import { ModuleAccess } from '../course-enrollments/entities/module-access.entity';
+import { LessonProgress } from '../modules/lesson-progress/entities/lesson-progress.entity';
 
 config();
 
@@ -29,6 +30,7 @@ export default new DataSource({
     Session,
     CourseEnrollment,
     ModuleAccess,
+    LessonProgress,
   ],
 
   migrations: [__dirname + '/../migrations/*{.ts,.js}'],
