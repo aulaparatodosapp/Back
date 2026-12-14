@@ -1,3 +1,4 @@
+
 import { Injectable } from '@nestjs/common';
 import { DataSource, EntityManager } from 'typeorm';
 
@@ -37,10 +38,10 @@ export class ResultsRepository {
             .innerJoin(
                 ModuleAccess,
                 'access',
-                `access.enrollmentId = enrollment.id
-                AND access.userId = enrollment.userId
-                AND access.moduleId = :moduleId
-                AND access.status = :accessStatus`,
+                `"access"."enrollmentId" = "enrollment"."id"
+                AND "access"."userId" = "enrollment"."userId"
+                AND "access"."moduleId" = :moduleId
+                AND "access"."status" = :accessStatus`,
                 {
                     moduleId: evaluation.moduloId,
                     accessStatus:
