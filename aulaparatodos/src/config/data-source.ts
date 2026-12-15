@@ -22,6 +22,8 @@ import { EvaluationAttempt } from '../modules/evaluations/entities/evaluation-at
 import { StudentAnswer } from '../modules/evaluations/entities/student-answer.entity';
 
 import { LessonProgress } from '../modules/lesson-progress/entities/lesson-progress.entity';
+import { CourseNotificationCheckpoint } from '../notifications-email/course-updates/entities/course-notification-checkpoint.entity';
+import { CourseNotificationDelivery } from '../notifications-email/course-updates/entities/course-notification-delivery.entity';
 
 import { ForumThread } from '../modules/forum/entities/forum-thread.entity';
 import { ForumReply } from '../modules/forum/entities/forum-reply.entity';
@@ -51,6 +53,8 @@ export default new DataSource({
         LessonProgress,
         ForumThread,
         ForumReply,
+        CourseNotificationCheckpoint,
+        CourseNotificationDelivery,
     ],
     migrations: [
         __dirname + '/../migrations/*{.ts,.js}',

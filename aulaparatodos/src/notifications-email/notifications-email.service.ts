@@ -16,6 +16,8 @@ import {
   UserRegisterNotificationPayload,
 } from './interfaces/mail-payload.interfaces';
 import type { PasswordResetPayload } from './interfaces/password-reset-payload.interface';
+import type { CourseUpdateEmailPayload } from './course-updates/course-notifications.types';
+import { courseUpdateTemplate } from './templates/course-update.template';
 import {
   assessmentApprovedTemplate,
   courseApprovedTemplate,
@@ -84,6 +86,7 @@ export class NotificationsEmailService {
     subject: string,
     htmlContent: string,
     attachments?: BrevoEmailAttachment[],
+    options?: { idempotencyKey: string },
   ): Promise<BrevoSendEmailResponse | null> {
     const apiKey: string | undefined = this.configService.get('BREVO_API_KEY');
     if (!apiKey) {
@@ -111,6 +114,9 @@ export class NotificationsEmailService {
       if (attachments && attachments.length > 0) {
         requestBody.attachment = attachments;
       }
+      if (options) {
+        requestBody.headers = { IdempotencyKey: options.idempotencyKey };
+      }
 
       const response = await fetch(this.brevoApiUrl, {
         method: 'POST',
@@ -120,10 +126,18 @@ export class NotificationsEmailService {
           Accept: 'application/json',
         },
         body: JSON.stringify(requestBody),
+        signal: options ? AbortSignal.timeout(15_000) : undefined,
       });
 
       if (!response.ok) {
         const errorText = await response.text();
+        if (
+          options &&
+          /idempotency key has already been processed/i.test(errorText)
+        ) {
+          // Brevo ya aceptó este envío en un intento anterior.
+          return { messageId: `deduplicated:${options.idempotencyKey}` };
+        }
         this.logger.error(
           `Error al enviar correo a ${to.email} desde "${sender.email}" vía Brevo (${response.status}): ${errorText}`,
         );
@@ -151,6 +165,60 @@ export class NotificationsEmailService {
       { email, name: payload.userName },
       'Recuperá tu contraseña - Aula Para Todos',
       passwordResetTemplate(payload),
+    );
+  }
+
+  async sendCourseUpdate(
+    email: string,
+    payload: Omit<CourseUpdateEmailPayload, 'courseUrl'>,
+    idempotencyKey: string,
+  ): Promise<BrevoSendEmailResponse | null> {
+    let baseUrl: URL;
+    try {
+      baseUrl = new URL(this.getFrontendBaseUrl());
+      if (!['http:', 'https:'].includes(baseUrl.protocol))
+        throw new Error('Protocolo inválido');
+    } catch {
+      this.logger.error(
+        'La URL del frontend no es válida para las novedades de cursos.',
+      );
+      return null;
+    }
+    const subjects = {
+      course_published: 'Nuevo curso disponible',
+      lessons_added: 'Nuevas clases en tu curso',
+      donation_invitation: 'Tu aporte ayuda a sostener Aula Para Todos',
+      premium_unlocked: 'Tu acceso Premium está habilitado',
+      premium_content: 'Nuevas clases Premium disponibles',
+      evaluation_reminder: `Recordatorio de evaluación (${payload.reminderMinutes} minutos)`,
+      evaluation_result: payload.passed
+        ? 'Evaluación aprobada'
+        : 'Evaluación desaprobada',
+      evaluation_opened: 'Evaluación habilitada',
+      evaluation_closed: 'Evaluación cerrada',
+    };
+    const path =
+      (payload.kind === 'course_published' ||
+        payload.kind === 'premium_content') &&
+      payload.courseId
+        ? `/cursos/${encodeURIComponent(payload.courseId)}`
+        : payload.kind === 'premium_unlocked'
+          ? '/cursos'
+          : payload.kind === 'donation_invitation'
+            ? '/dashboard/donaciones'
+            : '/dashboard/cursos';
+    return this.sendEmail(
+      { email, name: payload.userName },
+      `${subjects[payload.kind]}: ${payload.courseTitle}`.replace(
+        /[\r\n]+/g,
+        ' ',
+      ),
+      courseUpdateTemplate({
+        ...payload,
+        courseUrl: new URL(path, baseUrl).toString(),
+      }),
+      undefined,
+      { idempotencyKey },
     );
   }
 
