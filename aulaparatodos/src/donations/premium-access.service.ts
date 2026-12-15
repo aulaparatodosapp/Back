@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { In } from 'typeorm';
 import type { EntityManager, Repository } from 'typeorm';
 import { User, UserRole } from '../users/user.entity';
 import { Donation, DonationStatus } from './entities/donation.entity';
@@ -17,6 +18,18 @@ export class PremiumAccessService {
     @InjectRepository(User)
     private readonly usersRepository: Repository<User>,
   ) {}
+
+  // Misma regla que hasPremiumAccess, resuelta para varios alumnos a la vez
+  async findPremiumStudentIds(userIds: string[]): Promise<Set<string>> {
+    if (userIds.length === 0) return new Set();
+
+    const donations = await this.donationRepository.find({
+      select: { id: true, userId: true },
+      where: { userId: In(userIds), status: DonationStatus.SUCCEEDED },
+    });
+
+    return new Set(donations.map((donation) => donation.userId as string));
+  }
 
   async hasPremiumAccess(
     userId: string,
