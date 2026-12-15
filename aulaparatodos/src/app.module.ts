@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { ScheduleModule } from '@nestjs/schedule';
+import { CourseNotificationsModule } from './notifications-email/course-updates/course-notifications.module';
 import {
     ConfigModule,
     ConfigService,
@@ -24,6 +26,8 @@ import { typeOrmConfig } from './config/typeorm.config';
 
 @Module({
     imports: [
+        ScheduleModule.forRoot(),
+        CourseNotificationsModule,
         ConfigModule.forRoot({
             isGlobal: true,
             envFilePath: [
