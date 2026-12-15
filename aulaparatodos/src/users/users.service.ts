@@ -8,6 +8,7 @@ import { QueryFailedError } from 'typeorm';
 import type { Repository } from 'typeorm';
 import { normalizeNationalPhone } from './phone-countries';
 import { User, UserRole } from './user.entity';
+import type { ListStudentsDto } from './list-students.dto';
 
 type ProfileData = {
   name?: string;
@@ -140,6 +141,37 @@ export class UsersService {
     }
 
     return this.toPublicUser(user);
+  }
+
+  async listStudents({ page, limit, search }: ListStudentsDto) {
+    const query = this.usersRepository
+      .createQueryBuilder('user')
+      .where('user.role = :role', { role: UserRole.ALUMNO });
+
+    const term = search?.trim();
+
+    if (term) {
+      // Los comodines de LIKE que escriba el usuario se buscan como texto
+      const pattern = `%${term.replace(/[\\%_]/g, '\\$&')}%`;
+      query.andWhere(
+        `(user.name ILIKE :pattern OR user.lastName ILIKE :pattern
+          OR user.email ILIKE :pattern
+          OR CONCAT(user.name, ' ', user.lastName) ILIKE :pattern)`,
+        { pattern },
+      );
+    }
+
+    const [users, total] = await query
+      .orderBy('user.name', 'ASC')
+      .addOrderBy('user.id', 'ASC')
+      .skip((page - 1) * limit)
+      .take(limit)
+      .getManyAndCount();
+
+    return {
+      data: users.map((user) => this.toPublicUser(user)),
+      meta: { total, page, limit, totalPages: Math.ceil(total / limit) },
+    };
   }
 
   async updateRole(id: string, role: UserRole) {

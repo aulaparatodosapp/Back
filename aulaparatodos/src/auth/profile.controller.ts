@@ -5,11 +5,13 @@ import {
   Param,
   ParseUUIDPipe,
   Patch,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
 import { UserRole } from '../users/user.entity';
 import { UsersService } from '../users/users.service';
+import { ListStudentsDto } from '../users/list-students.dto';
 import { PremiumAccessService } from '../donations/premium-access.service';
 import { Roles } from './decorators/roles.decorator';
 import { CompleteProfileDto, UpdateRoleDto } from './dtos/auth-dto';
@@ -50,6 +52,25 @@ export class ProfileController {
     return this.withPremiumAccess(
       await this.usersService.completeProfile(request.user.sub, dto),
     );
+  }
+
+  // Va antes de admin/:id para que "students" no se interprete como un id
+  @Get('admin/students')
+  @UseGuards(RolesGuard)
+  @Roles(UserRole.ADMINISTRADOR)
+  async listStudents(@Query() filters: ListStudentsDto) {
+    const { data, meta } = await this.usersService.listStudents(filters);
+    const premiumIds = await this.premiumAccessService.findPremiumStudentIds(
+      data.map((student) => student.id),
+    );
+
+    return {
+      data: data.map((student) => ({
+        ...student,
+        hasPremiumAccess: premiumIds.has(student.id),
+      })),
+      meta,
+    };
   }
 
   @Get('admin/:id')
