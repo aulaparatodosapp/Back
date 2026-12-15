@@ -28,11 +28,20 @@ export class GeminiService {
 
   constructor(private readonly config: ConfigService) {}
 
-  /** El modelo configurado y uno liviano de respaldo por si está saturado. */
+  /**
+   * El modelo configurado y los de respaldo, en orden. Cada modelo tiene su
+   * propia cuota, así que el respaldo debe ser otro y no un alias del mismo.
+   */
   models(): string[] {
     const primary =
-      this.config.get<string>('GEMINI_MODEL') || 'gemini-3.5-flash';
-    return [...new Set([primary, 'gemini-flash-lite-latest'])];
+      this.config.get<string>('GEMINI_MODEL') || 'gemini-flash-lite-latest';
+    return [
+      ...new Set([
+        primary,
+        'gemini-flash-lite-latest',
+        'gemini-3.1-flash-lite',
+      ]),
+    ];
   }
 
   async generate(
