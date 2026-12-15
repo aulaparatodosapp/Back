@@ -1,3 +1,4 @@
+
 import {
   Column,
   CreateDateColumn,
@@ -70,6 +71,9 @@ export class CourseEnrollment {
   @Column({ type: 'timestamp', nullable: true })
   canceledAt!: Date | null;
 
+  @Column({ type: 'uuid', nullable: true })
+  canceledBy!: string | null;
+
   @UpdateDateColumn({ type: 'timestamp' })
   updatedAt!: Date;
 
@@ -92,3 +96,4 @@ export class CourseEnrollment {
   })
   moduleAccesses!: ModuleAccess[];
 }
+
