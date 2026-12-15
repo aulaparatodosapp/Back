@@ -1,5 +1,6 @@
 import {
     Injectable,
+    ForbiddenException,
     BadRequestException,
     NotFoundException,
     InternalServerErrorException,
@@ -11,6 +12,7 @@ import { AttemptsRepository } from './attempts.repository';
 import { EvaluationAttempt } from './entities/evaluation-attempt.entity';
 import { EvaluationAttemptStatus } from './enums/evaluation-attempt-status.enum';
 import { SaveStudentAnswerDto } from './dto/attempts.dto';
+import { LessonProgressService, evaluationProgressReadiness } from '../lesson-progress/lesson-progress.service';
 
 @Injectable()
 export class AttemptsService {
@@ -20,6 +22,7 @@ export class AttemptsService {
 
     constructor(
         private readonly attemptsRepository: AttemptsRepository,
+        private readonly lessonProgressService: LessonProgressService,
     ) {}
 
     async start(
@@ -41,6 +44,23 @@ export class AttemptsService {
                             userId,
                             evaluation,
                         );
+
+                    const progress =
+                        await this.lessonProgressService.getModuleProgressForEnrollment(
+                            evaluation.moduloId,
+                            enrollment,
+                            manager,
+                        );
+                    const readiness =
+                        evaluationProgressReadiness(progress);
+
+                    if (!readiness.habilitada) {
+                        throw new ForbiddenException(
+                            readiness.clasesRequeridas === 0
+                                ? 'La evaluación no se habilita porque el módulo no tiene clases accesibles requeridas'
+                                : `Completá las ${readiness.clasesPendientes} clases requeridas pendientes antes de iniciar la evaluación`,
+                        );
+                    }
 
                     const attempts =
                         await this.attemptsRepository.findByEvaluationAndEnrollment(

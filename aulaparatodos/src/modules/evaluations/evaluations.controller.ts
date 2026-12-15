@@ -7,6 +7,7 @@ import {
     Body,
     Param,
     ParseUUIDPipe,
+    Req,
     UseGuards,
 } from '@nestjs/common';
 import {
@@ -32,6 +33,7 @@ import { RolesGuard } from '../../auth/guards/roles/roles.guard';
 import { Roles } from '../../auth/decorators/roles.decorator';
 import { UserRole } from '../../users/user.entity';
 import { EvaluationAccessGuard } from './guards/evaluation-access.guard';
+import type { AuthenticatedRequest } from '../../auth/guards/jwt-auth/jwt-auth.guard';
 
 const evaluationExample = {
     id: '828ef6df-8deb-4018-9430-7ba18488e5fd',
@@ -97,9 +99,11 @@ export class EvaluationsController {
     async findByModule(
         @Param('moduleId', ParseUUIDPipe)
         moduleId: string,
+        @Req() request: AuthenticatedRequest,
     ) {
         return await this.evaluationsService.findByModule(
             moduleId,
+            request.user.sub,
         );
     }
 

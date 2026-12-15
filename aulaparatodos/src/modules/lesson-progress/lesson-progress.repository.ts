@@ -52,8 +52,9 @@ export class LessonProgressRepository {
   // Buscar un módulo junto con su curso
   async findModule(
     moduleId: string,
+    manager: EntityManager = this.dataSource.manager,
   ): Promise<CourseModule | null> {
-    return await this.dataSource.manager.findOne(CourseModule, {
+    return await manager.findOne(CourseModule, {
       where: { id: moduleId },
       relations: {
         curso: true,
@@ -194,8 +195,9 @@ export class LessonProgressRepository {
   // Obtener únicamente los datos necesarios de las clases
   async findLessonsByModule(
     moduleId: string,
+    manager: EntityManager = this.dataSource.manager,
   ): Promise<Lesson[]> {
-    return await this.dataSource.manager.find(Lesson, {
+    return await manager.find(Lesson, {
       select: {
         id: true,
         moduloId: true,
@@ -254,8 +256,9 @@ export class LessonProgressRepository {
   // Obtener todas las clases completadas de una inscripción
   async findCompletionsByEnrollment(
     enrollmentId: string,
+    manager: EntityManager = this.dataSource.manager,
   ): Promise<LessonProgress[]> {
-    return await this.repository.find({
+    return await manager.getRepository(LessonProgress).find({
       where: {
         inscripcionId: enrollmentId,
       },

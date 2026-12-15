@@ -32,6 +32,27 @@ import {
   CourseProgressResponseDto,
   AdminCourseProgressResponseDto,
 } from './dto/lesson-progress.dto';
+import { EntityManager } from 'typeorm';
+
+export interface EvaluationProgressReadiness {
+  habilitada: boolean;
+  clasesRequeridas: number;
+  clasesCompletadas: number;
+  clasesPendientes: number;
+}
+
+export function evaluationProgressReadiness(
+  progress: Pick<ModuleProgressResponseDto, 'clasesAccesibles' | 'clasesCompletadas' | 'clasesPendientes'>,
+): EvaluationProgressReadiness {
+  return {
+    habilitada:
+      progress.clasesAccesibles > 0 &&
+      progress.clasesPendientes === 0,
+    clasesRequeridas: progress.clasesAccesibles,
+    clasesCompletadas: progress.clasesCompletadas,
+    clasesPendientes: progress.clasesPendientes,
+  };
+}
 
 @Injectable()
 export class LessonProgressService {
@@ -181,24 +202,61 @@ export class LessonProgressService {
 
     this.validateApprovedEnrollment(enrollment);
 
+    return this.getModuleProgressForEnrollment(
+      moduleId,
+      enrollment,
+    );
+  }
+
+  async getModuleProgressForEnrollment(
+    moduleId: string,
+    enrollment: CourseEnrollment,
+    manager?: EntityManager,
+  ): Promise<ModuleProgressResponseDto> {
+    const module =
+      await this.lessonProgressRepository.findModule(
+        moduleId,
+        manager,
+      );
+
+    if (!module || !module.curso.activo) {
+      throw new NotFoundException(
+        'Módulo educativo no encontrado',
+      );
+    }
+
+    this.validateApprovedEnrollment(enrollment);
+
+    if (enrollment.courseId !== module.cursoId) {
+      throw new ForbiddenException(
+        'La inscripción no corresponde al módulo solicitado',
+      );
+    }
+
     const moduleAccess =
       await this.lessonProgressRepository.findApprovedModuleAccess(
         enrollment.id,
-        userId,
+        enrollment.userId,
         moduleId,
+        manager,
       );
 
     const hasPremiumAccess =
-      await this.premiumAccessService.hasPremiumAccess(userId);
+      await this.premiumAccessService.hasPremiumAccess(
+        enrollment.userId,
+        manager,
+      );
 
     const lessons =
       await this.lessonProgressRepository.findLessonsByModule(
         moduleId,
+        manager,
       );
 
     const completions =
       await this.lessonProgressRepository.findCompletionsByEnrollment(
         enrollment.id,
+        manager,
       );
 
     const completionMap =

@@ -22,9 +22,10 @@ import { EvaluationAccessGuard } from './guards/evaluation-access.guard';
 import { ModulesModule } from '../modules/modules.module';
 import { AuthModule } from '../../auth/auth.module';
 import { CourseEnrollmentsModule } from '../../course-enrollments/course-enrollments.module';
+import { LessonProgressModule } from '../lesson-progress/lesson-progress.module';
 
 @Module({
-    imports: [TypeOrmModule.forFeature([Evaluation, Question, QuestionOption, EvaluationAttempt, StudentAnswer]), ModulesModule, AuthModule, CourseEnrollmentsModule],
+    imports: [TypeOrmModule.forFeature([Evaluation, Question, QuestionOption, EvaluationAttempt, StudentAnswer]), ModulesModule, AuthModule, CourseEnrollmentsModule, LessonProgressModule],
     controllers: [EvaluationsController, AdminEvaluationsController, AdminQuestionsController, AttemptsController, ResultsController],
     providers: [EvaluationsService, EvaluationsRepository, QuestionsService, QuestionsRepository, AttemptsService, AttemptsRepository, AttemptsExpirationService, ResultsService, ResultsRepository, EvaluationAccessGuard],
     exports: [EvaluationsService],

@@ -3,12 +3,14 @@ import { EvaluationsRepository, EvaluationWithSummary } from './evaluations.repo
 import { ModulesService } from '../modules/modules.service';
 import { Evaluation } from './entities/evaluation.entity';
 import { CreateEvaluationDto, UpdateEvaluationDto } from './dto/evaluations.dto';
+import { LessonProgressService, evaluationProgressReadiness } from '../lesson-progress/lesson-progress.service';
 
 @Injectable()
 export class EvaluationsService {
     constructor(
         private readonly evaluationsRepository: EvaluationsRepository,
         private readonly modulesService: ModulesService,
+        private readonly lessonProgressService: LessonProgressService,
     ) {}
 
     async create(moduleId: string, dto: CreateEvaluationDto): Promise<EvaluationWithSummary> {
@@ -27,9 +29,17 @@ export class EvaluationsService {
         return { ...evaluation, cantidadPreguntas: 0, puntajeMaximo: 0 };
     }
 
-    async findByModule(moduleId: string): Promise<EvaluationWithSummary[]> {
+    async findByModule(moduleId: string, userId: string) {
         await this.modulesService.findOne(moduleId);
-        return await this.evaluationsRepository.findByModule(moduleId, true);
+        const [evaluations, progress] = await Promise.all([
+            this.evaluationsRepository.findByModule(moduleId, true),
+            this.lessonProgressService.getModuleProgress(moduleId, userId),
+        ]);
+        const progresoModulo = evaluationProgressReadiness(progress);
+        return evaluations.map((evaluation) => ({
+            ...evaluation,
+            progresoModulo,
+        }));
     }
 
     async findByModuleAdmin(moduleId: string): Promise<EvaluationWithSummary[]> {
