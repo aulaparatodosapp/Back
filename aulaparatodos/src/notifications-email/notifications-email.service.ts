@@ -1,3 +1,5 @@
+import { forumReplyTemplate } from './templates/forum-reply.template';
+import type { ForumReplyPayload } from './templates/forum-reply.template';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -295,6 +297,21 @@ export class NotificationsEmailService {
       { email, name: fullPayload.userName },
       `Actualización de tu solicitud: ${subjectScope}`,
       html,
+    );
+  }
+
+  async sendForumReply(
+    email: string,
+    payload: Omit<ForumReplyPayload, 'url'> & { path: string },
+  ): Promise<BrevoSendEmailResponse | null> {
+    const { path, ...data } = payload;
+    return this.sendEmail(
+      { email, name: data.userName },
+      `Respondieron tu pregunta: ${data.threadTitle}`,
+      forumReplyTemplate({
+        ...data,
+        url: `${this.getFrontendBaseUrl()}${path}`,
+      }),
     );
   }
 

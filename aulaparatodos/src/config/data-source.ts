@@ -23,6 +23,9 @@ import { StudentAnswer } from '../modules/evaluations/entities/student-answer.en
 
 import { LessonProgress } from '../modules/lesson-progress/entities/lesson-progress.entity';
 
+import { ForumThread } from '../modules/forum/entities/forum-thread.entity';
+import { ForumReply } from '../modules/forum/entities/forum-reply.entity';
+
 config({
     path: ['.env.development.local', '.env'],
 });
@@ -46,6 +49,8 @@ export default new DataSource({
         EvaluationAttempt,
         StudentAnswer,
         LessonProgress,
+        ForumThread,
+        ForumReply,
     ],
     migrations: [
         __dirname + '/../migrations/*{.ts,.js}',

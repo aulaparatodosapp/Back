@@ -18,6 +18,8 @@ import { NotificationsEmailModule } from './notifications-email/notifications-em
 import { CourseEnrollmentsModule } from './course-enrollments/course-enrollments.module';
 import { EvaluationsModule } from './modules/evaluations/evaluations.module';
 import { LessonProgressModule } from './modules/lesson-progress/lesson-progress.module';
+import { ForumModule } from './modules/forum/forum.module';
+import { ChatModule } from './modules/chat/chat.module';
 import { typeOrmConfig } from './config/typeorm.config';
 
 @Module({
@@ -48,6 +50,8 @@ import { typeOrmConfig } from './config/typeorm.config';
         CourseEnrollmentsModule,
         EvaluationsModule,
         LessonProgressModule,
+        ForumModule,
+        ChatModule,
     ],
     controllers: [AppController],
     providers: [AppService],
