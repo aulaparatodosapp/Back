@@ -57,7 +57,7 @@ export const CHAT_TOOLS = [
       {
         name: 'suggest_forum_post',
         description:
-          'Ofrece publicar la duda en el foro de un curso cuando no hay respuesta.',
+          'Prepara un borrador para el foro de un curso, sin publicarlo: el usuario lo revisa y lo publica. Usala si no hay respuesta o si pide publicar.',
         parameters: {
           type: 'object',
           properties: {
@@ -124,7 +124,7 @@ export class ChatToolsService {
           return { error: 'El usuario no puede publicar en ese curso' };
         }
         context.suggestion = { courseId, title: title.slice(0, 150) };
-        return { ok: true };
+        return { ok: true, publicado: false };
       }
       default:
         return { error: 'Función desconocida' };
