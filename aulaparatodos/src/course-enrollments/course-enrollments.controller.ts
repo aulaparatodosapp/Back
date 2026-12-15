@@ -208,6 +208,26 @@ export class CourseEnrollmentsController {
     );
   }
 
+  @Patch(':id/cancel')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ALUMNO)
+  @ApiBearerAuth()
+  @ApiParam({ name: 'id', format: 'uuid', description: 'UUID de la inscripción' })
+  @ApiOperation({ summary: 'Cancelar una solicitud de inscripción propia pendiente',
+    description: 'Libera el cupo una sola vez. Repetir la cancelación no modifica la fecha ni el cupo.' })
+  @ApiOkResponse({ description: 'Inscripción cancelada' })
+  @ApiBadRequestResponse({ description: 'UUID inválido' })
+  @ApiUnauthorizedResponse({ description: 'Token faltante o inválido' })
+  @ApiForbiddenResponse({ description: 'Rol no permitido o inscripción ajena' })
+  @ApiNotFoundResponse({ description: 'Inscripción no encontrada' })
+  @ApiConflictResponse({ description: 'La inscripción no está pendiente ni cancelada' })
+  cancelOwnEnrollment(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Req() req: AuthenticatedRequest,
+  ) {
+    return this.courseEnrollmentsService.cancelOwnEnrollment(id, req.user.sub);
+  }
+
   @Patch(':id/modules/:moduleId/access')
   @UseGuards(JwtAuthGuard, RolesGuard)
   @Roles(UserRole.ADMINISTRADOR)
