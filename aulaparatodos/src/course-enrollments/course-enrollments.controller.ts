@@ -15,6 +15,7 @@ import {
   StreamableFile,
   UseGuards,
 } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import {
   ApiBadRequestResponse,
   ApiBearerAuth,
@@ -120,6 +121,7 @@ export class CourseEnrollmentsController {
     return this.courseEnrollmentsService.findAll(filters);
   }
 
+  @SkipThrottle()
   @Post('webhooks/module-access')
   @UseGuards(WebhookSecretGuard)
   @HttpCode(HttpStatus.OK)
@@ -143,6 +145,7 @@ export class CourseEnrollmentsController {
     return this.courseEnrollmentsService.handleModuleAccessWebhook(dto);
   }
 
+  @SkipThrottle()
   @Post('webhooks/course-status')
   @UseGuards(WebhookSecretGuard)
   @HttpCode(HttpStatus.OK)

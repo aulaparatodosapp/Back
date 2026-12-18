@@ -6,6 +6,7 @@ import {
     ConfigService,
 } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { SecurityModule } from './security/security.module';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { AuthModule } from './auth/auth.module';
@@ -35,6 +36,7 @@ import { typeOrmConfig } from './config/typeorm.config';
                 '.env',
             ],
         }),
+        SecurityModule,
         TypeOrmModule.forRootAsync({
             imports: [ConfigModule],
             inject: [ConfigService],

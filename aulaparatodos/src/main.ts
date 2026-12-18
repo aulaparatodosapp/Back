@@ -1,12 +1,22 @@
 import { NestFactory } from '@nestjs/core';
+import { NestExpressApplication } from '@nestjs/platform-express';
 import { AppModule } from './app.module';
 import { ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
+import helmet from 'helmet';
+import { helmetConfig } from './security/security.config';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { rawBody: true });
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+  });
+
+  // Necesario detrás del proxy inverso de Render para leer la IP real del cliente
+  app.set('trust proxy', 1);
 
   app.enableShutdownHooks();
+
+  app.use(helmet(helmetConfig));
 
   // Orígenes sin barra final: el navegador envía `Origin` de esa forma
   const allowedOrigins: (string | RegExp)[] = [

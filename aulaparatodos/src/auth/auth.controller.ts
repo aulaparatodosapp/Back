@@ -6,7 +6,9 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
+import { AUTH_THROTTLE_LIMIT } from '../security/security.config';
 import { AuthService } from './auth.service';
 import {
   ForgotPasswordDto,
@@ -32,29 +34,34 @@ export class AuthController {
     return { ip, userAgent };
   }
 
+  @Throttle(AUTH_THROTTLE_LIMIT)
   @Post('register')
   register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
   }
 
+  @Throttle(AUTH_THROTTLE_LIMIT)
   @HttpCode(200)
   @Post('login')
   login(@Req() req: Request, @Body() dto: LoginDto) {
     return this.authService.login(dto, this.getLoginMetadata(req));
   }
 
+  @Throttle(AUTH_THROTTLE_LIMIT)
   @HttpCode(200)
   @Post('google')
   googleLogin(@Req() req: Request, @Body() dto: GoogleLoginDto) {
     return this.authService.googleLogin(dto, this.getLoginMetadata(req));
   }
 
+  @Throttle(AUTH_THROTTLE_LIMIT)
   @HttpCode(200)
   @Post('forgot-password')
   forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.forgotPassword(dto);
   }
 
+  @Throttle(AUTH_THROTTLE_LIMIT)
   @HttpCode(200)
   @Post('reset-password')
   resetPassword(@Body() dto: ResetPasswordDto) {

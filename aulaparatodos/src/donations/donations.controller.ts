@@ -9,6 +9,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import type { RawBodyRequest } from '@nestjs/common';
 import type { Request } from 'express';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -37,6 +38,7 @@ export class DonationsController {
     });
   }
 
+  @SkipThrottle()
   @Post('webhook')
   handleWebhook(
     @Headers('stripe-signature') signature: string,
